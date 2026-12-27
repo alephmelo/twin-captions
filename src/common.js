@@ -48,12 +48,13 @@ export function matchChoice(tracks, pref) {
 
 export const sliders = {
   size: { label: "Text size", min: 60, max: 170, step: 5 },
+  width: { label: "Caption width", min: 30, max: 100, step: 1, auto: 94 },
   bottom: { label: "Height", min: 4, max: 60, step: 1 },
   background: { label: "Background", min: 0, max: 100, step: 5 },
 };
 export const defaults = {
   on: false, pair: [null, null], single: false,
-  size: 100, bottom: 13, background: 75, tone: "soft", typeface: "sans", interfaceFont: "mixed", reading: "kana",
+  size: 100, width: null, bottom: 13, background: 75, tone: "soft", typeface: "sans", interfaceFont: "mixed", reading: "kana",
   pause: false, hover: false, controls: true, reveal: "always", matchTiming: true,
 };
 

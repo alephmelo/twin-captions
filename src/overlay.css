@@ -20,7 +20,8 @@
 }
 .subtitles {
   --tone: #dedede;
-  position: absolute; bottom: var(--bottom); inset-inline: 3%; display: flex; flex-direction: column;
+  position: absolute; bottom: var(--bottom); inset-inline: 0; margin-inline: auto; max-width: var(--width);
+  display: flex; flex-direction: column;
   align-items: center; gap: .15em; color: #fff; font-size: var(--size); user-select: text;
   text-align: center; text-shadow: 0 1px 3px #000a, 0 0 2px #0005;
   font-family: var(--sans); font-weight: 520; line-height: 1.32;
@@ -35,6 +36,9 @@
   padding: .105em var(--side) .14em; max-width: 100%;
   overflow-wrap: anywhere; white-space: pre-line; text-wrap: balance; cursor: text;
 }
+/* Custom widths reflow authored breaks only on screen. The original text
+   and word offsets remain intact for lookups, saving and the transcript. */
+.subtitles[data-reflow] .caption { white-space: normal }
 /* Balanced lines can occupy much less space than the wrapping box. Use the
    inline text bounds for the background and leave the video beside it clickable. */
 .caption-text { anchor-name: --caption-text; pointer-events: auto }
@@ -157,4 +161,4 @@
   margin-inline: -7px; padding-inline: 7px;
   box-shadow: 0 0 0 6px var(--bg), 0 4px 18px #0006;
 }
-.app:has(.player-panel .slider input:active) .subtitles { visibility: visible; inset-inline: 3% }
+.app:has(.player-panel .slider input:active) .subtitles { visibility: visible; inset-inline: 0 }

@@ -1247,6 +1247,80 @@ test("YouTube · an automatic caption track can be the source for either or both
   assert.equal(await page.evaluate(() => document.getElementById("movie_player").getOption("captions", "track").languageCode), undefined);
 });
 
+test("Settings · rewrap both languages at a live video width and restore the original breaks", async t => {
+  const { page, menu, popup, requests } = await use(t, netflix, function dialogue() {
+    const video = document.querySelector("video");
+    const de = video.addTextTrack("subtitles", "German", "de");
+    de.mode = "showing";
+    de.addCue(new VTTCue(0, 5, "Wir haben Zeit.\nDer Bus kommt später."));
+    const en = video.addTextTrack("subtitles", "English", "en");
+    en.mode = "hidden";
+    en.addCue(new VTTCue(0, 5, "We have time.\nThe bus will be late."));
+  });
+  const rows = menu.locator(".caption");
+  const lineCounts = () => rows.evaluateAll(rows => rows.map(row =>
+    new Set([...row.querySelectorAll(".word")].map(word => Math.round(word.getBoundingClientRect().top))).size));
+  const checkWidth = async percent => {
+    await page.waitForFunction(percent => {
+      const video = document.querySelector("video").getBoundingClientRect();
+      const area = document.querySelector("twin-captions-player").shadowRoot.querySelector(".subtitles").getBoundingClientRect();
+      return Math.abs(area.width - video.width * percent / 100) < 1 &&
+        Math.abs(area.left + area.width / 2 - video.left - video.width / 2) < 1;
+    }, percent);
+  };
+  await toggle(menu);
+  await caption(menu, 0, "später");
+  await caption(menu, 1, "late");
+  await click(menu, "Settings");
+  const reset = menu.getByRole("button", { name: "Reset caption width" });
+  assert.equal(await reset.innerText(), "Auto");
+  assert.deepEqual(await lineCounts(), [2, 2]);
+  const count = requests.length;
+  let saved;
+  await dragSlider(menu, "Caption width", async move => {
+    const narrow = await move(.01);
+    await checkWidth(narrow);
+    assert.ok((await lineCounts()).every(n => n >= 2));
+    const wide = await move(.99);
+    await checkWidth(wide);
+    assert.deepEqual(await lineCounts(), [1, 1]);
+    saved = await move(.27);
+    await checkWidth(saved);
+  });
+  assert.equal(await reset.innerText(), saved + "%");
+  await click(menu, "Close panel");
+  await checkWidth(saved);
+  await rows.last().getByText("bus", { exact: true }).click();
+  const link = await menu.getByRole("link", { name: "Translate" }).getAttribute("href");
+  assert.equal(new URL(link).searchParams.get("text"), "bus\nThe bus will be late.");
+  assert.equal(requests.length, count);
+  await page.reload();
+  await caption(menu, 0, "später");
+  await checkWidth(saved);
+  await page.locator("video").evaluate(v => { v.parentElement.style.cssText = "width:800px;height:450px"; });
+  await checkWidth(saved);
+  await page.bringToFront();
+  await popup.reload();
+  await click(popup, "Settings");
+  const width = popup.getByRole("slider", { name: "Caption width" });
+  assert.equal(await width.inputValue(), String(saved));
+  await dragSlider(popup, "Caption width", async move => {
+    await checkWidth(await move(.13));
+    await checkWidth(await move(.9));
+    assert.deepEqual(await lineCounts(), [1, 1]);
+  });
+  await width.press("Home");
+  await checkWidth(30);
+  await width.press("End");
+  await checkWidth(100);
+  await click(popup, "Reset caption width");
+  await checkWidth(94);
+  assert.deepEqual(await lineCounts(), [2, 2]);
+  await page.reload();
+  await caption(menu, 1, "late");
+  assert.deepEqual(await lineCounts(), [2, 2]);
+});
+
 test("Settings · size, height and opacity preview on the current frame throughout a drag", async t => {
   const { page, menu, popup, requests } = await use(t, netflix, stationTracks);
   await toggle(menu);

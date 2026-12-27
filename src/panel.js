@@ -333,18 +333,19 @@ export class Panel {
     choice("Interface font", "interfaceFont", [["mixed", "Sans + serif"], ...fonts]);
     choice("Subtitle font", "typeface", fonts);
     choice("Bottom line tone", "tone", [["white", "White"], ["soft", "Soft white"], ["silver", "Silver"]]);
-    for (const [key, { label, min, max, step }] of Object.entries(sliders)) {
+    for (const [key, { label, min, max, step, auto }] of Object.entries(sliders)) {
       const slider = el("input");
       slider.type = "range";
       Object.assign(slider, { min, max, step });
       slider.setAttribute("aria-label", label);
       const controls = el("div", "slider");
       const output = btn("Reset " + label.toLowerCase(), null, () => adjust(defaults[key]), "slider-value");
-      output.title = "Reset to " + defaults[key] + "%";
+      if (auto != null) slider.title = "Drag to rewrap both languages. Auto keeps the original line breaks.";
+      output.title = auto != null ? "Reset to Auto and keep original line breaks" : "Reset to " + defaults[key] + "%";
       const showValue = value => {
-        slider.value = value;
-        output.textContent = slider.value + "%";
-        slider.setAttribute("aria-valuetext", output.textContent);
+        slider.value = value ?? auto;
+        output.textContent = value == null ? "Auto" : slider.value + "%";
+        slider.setAttribute("aria-valuetext", value == null ? "Auto, original line breaks" : output.textContent);
         slider.style.setProperty("--fill", (slider.valueAsNumber - min) / (max - min) * 100 + "%");
       };
       const adjust = value => {

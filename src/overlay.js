@@ -1,6 +1,6 @@
 import { el, btn, mark, link } from "./dom.js";
 import { Panel, captionSize } from "./panel.js";
-import { base, clamp } from "./common.js";
+import { base, clamp, sliders } from "./common.js";
 import { sendMessage } from "./runtime.js";
 import panelCSS from "./panel.css";
 import overlayCSS from "./overlay.css";
@@ -184,6 +184,8 @@ export class Overlay {
     this.ui.dataset.interfaceFont = prefs.interfaceFont;
     this.lines.dataset.typeface = prefs.typeface;
     this.lines.dataset.tone = prefs.tone;
+    this.lines.toggleAttribute("data-reflow", prefs.width != null);
+    this.lines.style.setProperty("--width", (prefs.width ?? sliders.width.auto) + "%");
     this.lines.style.setProperty("--bottom", prefs.bottom + "%");
     this.lines.style.setProperty("--size", size + "px");
     this.lines.style.setProperty("--shade", prefs.background / 100);
