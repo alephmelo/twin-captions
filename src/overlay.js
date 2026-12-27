@@ -380,6 +380,7 @@ export class Overlay {
 
   remove() {
     this.controller.abort();
+    this.panel.rowObserver?.disconnect();
     this.resize.disconnect();
     cancelAnimationFrame(this.fitFrame);
     clearTimeout(this.hideTimer);

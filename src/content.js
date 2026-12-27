@@ -1,8 +1,9 @@
-import { EVENT, RESULT, movieKey, findVideo, defaults, autoPair, choice, clamp, sliders, packCode } from "./common.js";
+import { EVENT, RESULT, movieKey, findVideo, defaults, autoPair, choice, clamp, sliders, packCode, base } from "./common.js";
 import { parseTrack, timeline, indexCues, cursor, active, matchTiming, subtitleText } from "./cues.js";
 import { Overlay } from "./overlay.js";
 import { fileLanguage } from "./file.js";
 import { connected, contextSignal, extensionCall } from "./runtime.js";
+import { english, EnglishLine } from "./english.js";
 
 const youtube = location.hostname === "www.youtube.com";
 const waiting = new Map();
@@ -98,8 +99,12 @@ class Session {
     this.refresh();
   }
 
-  track(i) { return this.tracks.find(t => t.id === this.lines[i]?.id); }
+  track(i) {
+    const id = this.lines[i]?.id;
+    return id === english.id ? english : this.tracks.find(t => t.id === id);
+  }
   pack(lang) {
+    if (!lang) return null;
     const code = packCode(lang);
     return this.packs[code]?.status === "ready" ? code : null;
   }
@@ -109,8 +114,58 @@ class Session {
     const before = this.lines.map((l, i) => this.pack(this.track(i)?.lang));
     this.packs = packs;
     const changes = before.map((code, i) => this.pack(this.track(i)?.lang) !== code);
+    if (!changes.some(Boolean)) return;
+    const previous = this.lines.map(l => l.id);
+    this.syncEnglish();
+    if (this.lines.some((l, i) => l.id !== previous[i])) {
+      this.load();
+      return;
+    }
     const open = this.overlay.activeWord;
     if (open && changes[open.i]) this.overlay.lookup(open.i, open.token);
+    this.notify();
+  }
+
+  nativeEnglish() {
+    return this.tracks.find(t => base(t.lang) === "en" && !["auto", "file", "forced"].includes(t.kind));
+  }
+
+  suggested() {
+    const { prefs, tracks } = this;
+    const side = prefs.pair.findIndex(p => p?.kind === "offline");
+    if (side >= 0 && !prefs.single) {
+      const [source] = autoPair(tracks, { single: true, pair: [prefs.pair[1 - side], null] });
+      const target = this.pack(source?.lang) ? english : this.nativeEnglish();
+      if (target && source && target.id !== source.id) return side ? [source, target] : [target, source];
+      return [source, null];
+    }
+    return autoPair(tracks, prefs);
+  }
+
+  // The generated line always follows the other selected track, including
+  // after swaps and imports. Never replace an explicitly chosen third language.
+  syncEnglish() {
+    const { pair, single } = this.prefs;
+    const side = this.lines.findIndex(l => l.id === english.id);
+    if (side >= 0) {
+      const fallback = this.nativeEnglish();
+      if (this.pack(this.track(1 - side)?.lang) && (!fallback || pair[side]?.kind === "offline")) return;
+      this.lines[side] = line(fallback?.id !== this.lines[1 - side].id ? fallback?.id : null);
+      if (!this.lines[0].id) this.lines.reverse();
+      return;
+    }
+    if (single) return;
+    const saved = pair.findIndex(p => p?.kind === "offline");
+    if (saved === 0 && !this.lines[1].id && this.pack(this.track(0)?.lang)) {
+      this.lines = [line(english.id), this.lines[0]];
+    } else if (saved >= 0 && this.pack(this.track(1 - saved)?.lang) &&
+        (!this.lines[saved].id || base(this.track(saved)?.lang) === "en")) {
+      this.lines[saved] = line(english.id);
+    } else if (saved < 0 && !this.nativeEnglish() && this.pack(this.track(0)?.lang) &&
+        (!pair[1] || (base(pair[1].lang) === "en" && pair[1].kind !== "auto")) &&
+        this.track(1)?.kind !== "file") {
+      this.lines[1] = line(english.id);
+    }
   }
 
   anchor() { return this.lines.find(l => l.cues.length); }
@@ -137,7 +192,10 @@ class Session {
   status() {
     return {
       key: this.key, tracks: this.tracks, prefs: this.prefs, version: this.version,
-      lines: this.lines.map(({ id, mode, offset, source, hasLive }) => ({ id, mode, offset, source, hasLive })),
+      lines: this.lines.map(({ id, mode, offset, source, hasLive }, i) => {
+        const from = this.track(1 - i)?.lang;
+        return { id, mode, offset, source, hasLive, offlineFrom: this.pack(from) ? from : null };
+      }),
       error: this.error, loading: this.loading, waitingForVideo: this.waitingForVideo, speed: this.video.playbackRate,
       loop: this.loop >= 0, index: this.index, hasCues: !!this.anchor(), canMatch: !!this.lines[1].matched,
     };
@@ -163,12 +221,12 @@ class Session {
     const previous = this.tracks;
     this.signature = sig;
     this.tracks = tracks.concat([...this.files.values()].map(item => item.track));
-    const suggested = autoPair(this.tracks, this.prefs);
+    const suggested = this.suggested();
     const next = this.lines.map((l,i) => this.track(i) ? l : line(suggested[i]?.id));
     if (next[0].id === next[1].id && next[0].id) next[1] = line();
     // Loading a Netflix language can extend the catalog a moment later. Keep
     // both active lines, the loop point and open lookup when only metadata changed.
-    const unchanged = next.every((l, i) => this.lines[i].id === l.id);
+    const currentIds = this.lines.map(l => l.id);
     const retryable = next.some((l, i) => {
       if (!["missing", "live"].includes(l.mode)) return false;
       const old = previous.find(t => t.id === l.id);
@@ -176,6 +234,8 @@ class Session {
       return (current?.hasText && !old?.hasText) || (current?.canSelect && !old?.canSelect);
     });
     this.lines = next;
+    this.syncEnglish();
+    const unchanged = this.lines.every((l, i) => currentIds[i] === l.id);
     if (!force && !initial && unchanged && !retryable) {
       if (!this.overlay.panelEl.hidden) this.overlay.panel.update(this.status());
       return;
@@ -185,6 +245,8 @@ class Session {
 
   reset() {
     this.generation++;
+    this.english?.close();
+    this.english = null;
     this.loop = this.index = this.lastTime = -1;
     this.pausedEnd = null;
     this.error = "";
@@ -212,12 +274,22 @@ class Session {
     this.waitingForVideo = this.inAd();
     this.notify();
     if (this.waitingForVideo) return;
-    const ids = this.lines.map(l => this.files.has(l.id) ? null : l.id);
+    const ids = this.lines.map(l => this.files.has(l.id) || l.id === english.id ? null : l.id);
     const result = await player("load", this.key, { ids, retry });
     if (this.done || generation !== this.generation) return;
     this.loading = false;
     for (const [i, l] of this.lines.entries()) {
       if (!l.id) continue;
+      if (l.id === english.id) {
+        l.mode = "offline";
+        l.source = this.track(1 - i).lang;
+        this.english = new EnglishLine(this.pack(l.source), () => this.drawEnglish(i), () => {
+          this.error = "Offline translation failed. Retry or check your pack.";
+          this.notify();
+          this.overlay.message(this.error);
+        });
+        continue;
+      }
       const source = this.files.get(l.id) || result?.[i];
       l.cues = indexCues(timeline(Array.isArray(source?.cues) ? source.cues : []));
       l.mode = l.cues.length ? source.mode : source?.mode === "live" ? "live" : "missing";
@@ -261,7 +333,8 @@ class Session {
     }
     if (!fromStorage) this.persist();
     if (fromStorage && changed && !this.files.size) {
-      this.lines = autoPair(this.tracks, next).map(t => line(t?.id));
+      this.lines = this.suggested().map(t => line(t?.id));
+      this.syncEnglish();
     }
     if (next.on !== previous.on || changed) this.load();
     else {
@@ -291,9 +364,16 @@ class Session {
   }
 
   choose(i, id) {
-    if (id && !this.tracks.some(t => t.id === id)) return;
+    if (id === english.id) {
+      if (!this.pack(this.track(1 - i)?.lang)) return;
+    } else if (id && !this.tracks.some(t => t.id === id)) return;
     if (id && this.lines[1 - i].id === id && this.lines[i].id) return this.swap();
+    // English has no independent clock. Turning the source off after a swap
+    // keeps the original track as the one visible line.
+    if (i === 1 && !id && this.lines[0].id === english.id) this.lines.reverse();
+    const replacing = this.lines[i].id === english.id;
     this.lines[i] = line(id);
+    if (!replacing && (this.lines[1 - i].id === english.id || (i === 0 && id !== english.id))) this.syncEnglish();
     this.rememberPair();
   }
 
@@ -341,9 +421,24 @@ class Session {
     return anchor.cues.map(c => {
       const time = Math.max(0, c.start + anchor.offset);
       const mid = time + (c.end - c.start) * .5;
-      const other = this.timedText(secondary, mid, true);
+      const other = this.english ? this.english.get(c.text) : this.timedText(secondary, mid, true);
       return { time, text: c.text, other };
     });
+  }
+
+  async englishRows(indices) {
+    const translator = this.english;
+    const anchor = this.anchor();
+    if (!translator || !anchor || !Array.isArray(indices) || indices.length > 6) return [];
+    const texts = indices.map(i => anchor.cues[i]?.text);
+    await translator.translate(texts);
+    if (this.english !== translator) return [];
+    return texts.map(text => translator.get(text));
+  }
+
+  drawEnglish(i) {
+    this.visible[i] = this.english.get(this.visible[1 - i]);
+    this.overlay.draw(i, this.visible[i], "en");
   }
 
   async jump(index, play = true) {
@@ -409,6 +504,7 @@ class Session {
         this.notify();
         break;
       case "transcript": return this.transcript();
+      case "englishRows": return this.englishRows(value);
     }
     return this.status();
   }
@@ -477,11 +573,17 @@ class Session {
     this.lastTime = time;
     let liveMissing = false;
     for (const [i, l] of this.lines.entries()) {
+      if (l.mode === "offline") continue;
       const content = l.mode === "live" ? liveText(overlay.container) : this.timedText(l, time);
       if (l.mode === "live" && content && !l.hasLive) { l.hasLive = true; this.notify(); }
       if (l.mode === "live" && !l.hasLive) liveMissing = true;
       this.visible[i] = content;
       overlay.draw(i, content, this.track(i)?.lang);
+    }
+    if (this.english) {
+      const i = this.lines[0].mode === "offline" ? 0 : 1;
+      this.english.follow(this.visible[1 - i], this.lines[1 - i].cues, index);
+      this.drawEnglish(i);
     }
     this.nativeVisible(!anchor && !this.visible.some(Boolean));
     if (liveMissing && !this.error && !video.paused && performance.now() - this.liveSince > 12000) {
@@ -495,6 +597,7 @@ class Session {
   dispose() {
     if (this.done) return;
     this.done = true;
+    this.english?.close();
     if (contextSignal.aborted) clearTimeout(this.saveTimer);
     else if (this.saveTimer) this.persist();
     clearInterval(this.tickTimer);

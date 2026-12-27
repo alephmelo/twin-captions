@@ -4,8 +4,9 @@ import { decodeFile } from "./file.js";
 import { MAX_BYTES, timeLabel } from "./cues.js";
 import { sendMessage } from "./runtime.js";
 import { PackPanel } from "./pack-panel.js";
+import { english } from "./english.js";
 
-const kinds = { sub: "Subtitles", cc: "Closed captions", asr: "Auto-generated", forced: "Selected scenes only", auto: "Auto-translate", file: "Local file" };
+const kinds = { sub: "Subtitles", cc: "Closed captions", asr: "Auto-generated", forced: "Selected scenes only", auto: "Auto-translate", file: "Local file", offline: "Offline" };
 const lineName = ["Top line", "Bottom line"];
 const nameCache = new Map();
 function names(track) {
@@ -78,7 +79,10 @@ export class Panel {
       if (this.tab !== "Offline") this.tab = "Languages";
     }
     this.state = state;
-    if (this.selector !== -1) return;
+    if (this.selector !== -1) {
+      if (state.lines[this.selector].offlineFrom !== prev?.lines[this.selector].offlineFrom) this.refreshOptions?.();
+      return;
+    }
     // Keep the native slider or picker alive through player updates and
     // popup polling, including when a track finishes loading mid-drag.
     if (!changed && prev && ["Settings", "Offline"].includes(this.tab)) {
@@ -144,6 +148,9 @@ export class Panel {
 
   draw() {
     this.settingsFields.clear();
+    this.refreshOptions = null;
+    this.rowObserver?.disconnect();
+    this.rowObserver = null;
     this.packs = null;
     const nav = el("nav", "tabs");
     const tabs = this.state ? ["Languages", "Transcript", "Offline", "Settings"] : ["Languages", "Offline"];
@@ -165,7 +172,7 @@ export class Panel {
     const { prefs, tracks, lines, error, loading } = this.state;
     const pair = el("div", "pair");
     for (const [i, line] of lines.entries()) {
-      const track = tracks.find(t => t.id === line.id);
+      const track = line.id === english.id ? english : tracks.find(t => t.id === line.id);
       const row = el("div", "line-row");
       const button = btn("Choose " + lineName[i].toLowerCase(), null, () => this.choose(i), "line-choice");
       button.replaceChildren();
@@ -240,7 +247,7 @@ export class Panel {
         : el("div", "pref-row", "Different offsets use original timing."));
     }
     for (const [i, line] of lines.entries()) {
-      if (!line.id || line.mode === "live") continue;
+      if (!line.id || line.mode === "live" || line.id === english.id) continue;
       const fields = el("div", "stepper");
       const n = line.offset;
       fields.append(btn(lineName[i] + " earlier", "minus", () => this.send("offset", { i, n: n - 0.25 })),
@@ -270,7 +277,7 @@ export class Panel {
     const header = el("header", "selection-title");
     header.append(btn("Back", "back", () => this.back()), el("h2", "", lineName[i] + " language"));
     const list = el("div", "options");
-    const { tracks, lines } = this.state;
+    const { tracks } = this.state;
     const options = tracks.map(t => ({ ...t, ...names(t) })).sort((a, b) =>
       a.title.localeCompare(b.title) || Number(a.kind === "forced") - Number(b.kind === "forced"));
     const select = id => {
@@ -278,11 +285,12 @@ export class Panel {
       this.send("choose", { i, id });
     };
     const draw = query => {
+      const { lines } = this.state;
       const q = fold(query);
       list.replaceChildren();
       const add = (track, title, detail) => {
         const chosen = (track?.id || null) === lines[i].id;
-        const b = btn(title, null, () => select(track?.id || null), "option");
+        const b = btn(track === english ? "English offline" : title, null, () => select(track?.id || null), "option");
         b.setAttribute("aria-pressed", String(chosen));
         const label = el("div");
         label.append(el("span", "", title));
@@ -291,8 +299,15 @@ export class Panel {
         if (chosen) b.append(icon("check"));
         list.append(b);
       };
-      if (i === 1 && (!q || "off".includes(q))) add(null, "Off", "Show the top line only");
+      if (i === 1 && (!q || "off".includes(q))) {
+        add(null, "Off", lines[0].id === english.id ? "Keep the original language only" : "Show the top line only");
+      }
+      const from = lines[i].offlineFrom;
       for (const [name, types] of [["On this video", ["sub", "cc", "asr", "forced", "file"]], ["YouTube auto-translate", ["auto"]]]) {
+        if (types.includes("auto") && from && "english offline local".includes(q)) {
+          list.append(el("div", "group-label", "On this device"));
+          add(english, "English", "Offline from " + language(from));
+        }
         const results = options.filter(t => types.includes(t.kind) && t.search.includes(q));
         if (results.length) list.append(el("div", "group-label", name));
         for (const t of results) {
@@ -307,6 +322,7 @@ export class Panel {
     this.node.replaceChildren(header, search, list);
     draw("");
     const input = search.querySelector("input");
+    this.refreshOptions = () => draw(input.value);
     input.addEventListener("keydown", e => {
       if (e.key === "Enter" && input.value.trim()) list.querySelector("button")?.click();
       if (e.key === "ArrowDown") { e.preventDefault(); list.querySelector("button")?.focus(); }
@@ -404,8 +420,10 @@ export class Panel {
     if (!body.isConnected || !Array.isArray(data)) return;
     const list = el("div", "transcript-list");
     this.list = list;
+    if (this.state.lines.some(l => l.mode === "offline")) this.watchRows(list, data);
     const render = query => {
       const filter = fold(query);
+      this.rowObserver?.disconnect();
       list.replaceChildren();
       for (let i = 0; i < data.length; i++) {
         const { time, text, other } = data[i];
@@ -419,6 +437,7 @@ export class Panel {
         if (other) { const otherLine = el("small", "", other); otherLine.dir = "auto"; copy.append(otherLine); }
         b.replaceChildren(el("time", "", timeLabel(time)), copy);
         list.append(b);
+        if (!other) this.rowObserver?.observe(b);
         if (list.childElementCount >= 5000) break;
       }
       if (!list.firstChild) list.append(el("p", "muted", "No lines found."));
@@ -428,6 +447,42 @@ export class Panel {
     body.classList.add("study");
     body.append(search, list, this.playback());
     render("");
+  }
+
+  // Translate only rows in view, even when browsing far from the playhead.
+  // Reuse the player's cache and leave the search field and row focus intact.
+  watchRows(list, data) {
+    const visible = new Set();
+    let busy = false;
+    const fill = async () => {
+      if (busy || !list.isConnected) return;
+      for (const row of visible) if (!row.isConnected) visible.delete(row);
+      const rows = [...visible].slice(0, 6);
+      if (!rows.length) return;
+      for (const row of rows) {
+        visible.delete(row);
+        this.rowObserver.unobserve(row);
+      }
+      busy = true;
+      const indices = rows.map(row => Number(row.dataset.index));
+      const results = await this.send("englishRows", indices);
+      busy = false;
+      if (!list.isConnected || !Array.isArray(results)) return;
+      results.forEach((text, i) => {
+        if (!text) return;
+        const row = rows[i];
+        data[indices[i]].other = text;
+        if (row.isConnected) row.lastChild.append(el("small", "", text));
+      });
+      fill();
+    };
+    this.rowObserver = new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (isIntersecting) visible.add(target);
+        else visible.delete(target);
+      }
+      fill();
+    }, { root: list });
   }
 
   highlight(force = false) {

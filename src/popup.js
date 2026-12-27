@@ -16,7 +16,7 @@ async function send(cmd, value) {
   if (cmd === "adjust") adjustment++;
   const before = adjustment;
   const result = await chrome.tabs.sendMessage(target, { cmd, value }).catch(() => null);
-  if (cmd === "transcript" || cmd === "adjust") return result;
+  if (cmd === "transcript" || cmd === "englishRows" || cmd === "adjust") return result;
   // A poll started before the most recent slider input is already stale.
   if (cmd === "status" && before !== adjustment) return;
   if (result?.prefs) panel.update(result, cmd !== "status" && cmd !== "size");
