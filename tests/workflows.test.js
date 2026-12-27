@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { launch, choose, showsFont } from "./browser.js";
+import { launch, choose, showsFont, dragSlider } from "./browser.js";
 import { simulate, youtube, netflix, stationTracks, texts, vtt } from "./fixtures.js";
 
 const toggle = (menu, name = "Enable Twin Captions") => menu.getByRole("switch", { name }).click();
@@ -12,23 +12,6 @@ async function word(menu, index, text) {
 }
 async function caption(menu, index, text) {
   await menu.locator(".caption").nth(index).filter({ hasText: text }).waitFor();
-}
-
-// Inspect the rendered video with the mouse still down. A change listener
-// alone would update the readout during a drag but leave the captions stale.
-async function dragSlider(panel, name, inspect) {
-  const slider = panel.getByRole("slider", { name, exact: true });
-  await slider.scrollIntoViewIfNeeded();
-  const { x, y, width, height } = await slider.boundingBox();
-  const { mouse } = slider.page();
-  const move = async fraction => {
-    await mouse.move(x + fraction * width, y + height / 2, { steps: 4 });
-    return Number(await slider.inputValue());
-  };
-  await move(.5);
-  await mouse.down();
-  try { await inspect(move); }
-  finally { await mouse.up(); }
 }
 
 async function use(t, url, custom) {

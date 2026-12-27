@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { launch, choose, showsFont } from "./browser.js";
+import { launch, choose, showsFont, checkWidthPreview } from "./browser.js";
 
 // This is the public trailer player, with a disposable signed-out profile.
 // No account details, subtitle URLs, media files or dialogue are recorded.
@@ -90,6 +90,7 @@ test("Live Brave · Netflix trailer, full Japanese, swap, seek and another langu
   assert.ok(await showsFont(captions.nth(1)), "Netflix should render the packaged font.");
   assert.ok(await showsFont(panel.locator("h1"), "TC Source Serif 4"));
   assert.ok(await showsFont(button("Settings")));
+  await checkWidthPreview(menu, video);
   await button("Close panel").click();
   const lookup = menu.locator(".lookup");
   await captions.first().locator("rt").first().click();

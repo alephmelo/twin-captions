@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -55,4 +56,36 @@ export async function showsFont(locator, family = "TC Source Sans 3") {
     const faces = await document.fonts.load(style.fontWeight + ' ' + style.fontSize + ' "' + family + '"', "Português");
     return faces.length > 0 && faces.every(face => face.status === "loaded");
   }, family);
+}
+
+// Check the video before releasing the pointer. The slider can show a new
+// value even when the captions only change on mouse-up.
+export async function dragSlider(panel, name, inspect) {
+  const slider = panel.getByRole("slider", { name, exact: true });
+  await slider.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await slider.boundingBox();
+  const { mouse } = slider.page();
+  const move = async fraction => {
+    await mouse.move(x + fraction * width, y + height / 2, { steps: 4 });
+    return Number(await slider.inputValue());
+  };
+  await move(.5);
+  await mouse.down();
+  try { await inspect(move); }
+  finally { await mouse.up(); }
+}
+
+export async function checkWidthPreview(menu, player) {
+  const panel = menu.locator(".panel");
+  await panel.getByRole("button", { name: "Settings" }).click();
+  await dragSlider(panel, "Caption width", async move => {
+    for (const fraction of [.2, .85]) {
+      const percent = await move(fraction);
+      const screen = await player.boundingBox();
+      const lines = await menu.locator(".subtitles").boundingBox();
+      assert.ok(Math.abs(lines.width - screen.width * percent / 100) < 2, "Preview width on the playing surface.");
+      assert.ok(Math.abs(lines.x + lines.width / 2 - screen.x - screen.width / 2) < 2, "Keep captions centered.");
+    }
+  });
+  await panel.getByRole("button", { name: "Reset caption width" }).click();
 }

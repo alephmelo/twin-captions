@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { launch, choose, showsFont } from "./browser.js";
+import { launch, choose, showsFont, checkWidthPreview } from "./browser.js";
 
 // Opt in with npm run test:live. A real YouTube watch page in a throwaway
 // profile. No routing, test subtitles, signed-in account or personal browser data.
@@ -106,6 +106,7 @@ test("Live Brave · Japanese and another supplied language on YouTube, swap and 
   assert.ok(await showsFont(panel.getByRole("button", { name: "Settings" })));
   assert.equal(await first.getAttribute("lang"), "pt-BR");
   assert.equal(await second.getAttribute("lang"), "pt-PT");
+  await checkWidthPreview(menu, page.locator("#movie_player"));
   await panel.getByRole("button", { name: "Close panel" }).click();
   const sizes = () => menu.locator(".caption").evaluateAll(rows => rows.map(row => parseFloat(getComputedStyle(row).fontSize)));
   const initial = await sizes();
