@@ -1,4 +1,4 @@
-import { EVENT, RESULT, movieKey, findVideo, defaults, autoPair, choice, clamp, sliders } from "./common.js";
+import { EVENT, RESULT, movieKey, findVideo, defaults, autoPair, choice, clamp, sliders, packCode } from "./common.js";
 import { parseTrack, timeline, indexCues, cursor, active, matchTiming, subtitleText } from "./cues.js";
 import { Overlay } from "./overlay.js";
 import { fileLanguage } from "./file.js";
@@ -56,10 +56,11 @@ function getContainer(video) {
 }
 
 class Session {
-  constructor(key, video, prefs) {
+  constructor(key, video, prefs, packs) {
     this.key = key;
     this.video = video;
     this.prefs = prefs;
+    this.packs = packs;
     this.pendingLayout = {};
     this.tracks = [];
     this.files = new Map();
@@ -98,6 +99,20 @@ class Session {
   }
 
   track(i) { return this.tracks.find(t => t.id === this.lines[i]?.id); }
+  pack(lang) {
+    const code = packCode(lang);
+    return this.packs[code]?.status === "ready" ? code : null;
+  }
+
+  packsChanged(packs) {
+    this.overlay.panel.packs?.update(packs);
+    const before = this.lines.map((l, i) => this.pack(this.track(i)?.lang));
+    this.packs = packs;
+    const changes = before.map((code, i) => this.pack(this.track(i)?.lang) !== code);
+    const open = this.overlay.activeWord;
+    if (open && changes[open.i]) this.overlay.lookup(open.i, open.token);
+  }
+
   anchor() { return this.lines.find(l => l.cues.length); }
   inAd() { return youtube && this.overlay.container.classList.contains("ad-showing"); }
 
@@ -513,7 +528,9 @@ async function initialize() {
     for (const finish of waiting.values()) finish(null);
   }, { once: true });
 
-  let prefs = preferences((await chrome.storage.local.get("prefs")).prefs);
+  const saved = await chrome.storage.local.get(["prefs", "packs"]);
+  let prefs = preferences(saved.prefs);
+  let packs = saved.packs || {};
   if (!connected()) return;
   function discover() {
     if (!connected()) return;
@@ -524,7 +541,7 @@ async function initialize() {
       session = null;
     }
     if (signal.aborted || !video?.parentElement) return;
-    if (!session) session = new Session(key, video, prefs);
+    if (!session) session = new Session(key, video, prefs, packs);
     else {
       // Netflix can move the same video into a new watch surface. Keep
       // imported tracks, manual timing and open word cards for this title.
@@ -535,7 +552,10 @@ async function initialize() {
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
-    if (changes.packs) session?.overlay.panel.packs?.update(changes.packs.newValue || {});
+    if (changes.packs) {
+      packs = changes.packs.newValue || {};
+      session?.packsChanged(packs);
+    }
     if (!changes.prefs) return;
     prefs = preferences(changes.prefs.newValue);
     session?.prefsChanged(prefs, true);

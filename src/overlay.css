@@ -76,6 +76,11 @@
 .lookup-head strong { font: 520 25px/1.3 var(--heading); letter-spacing: -.015em; flex: 1; overflow-wrap: anywhere; text-align: start }
 .lookup .lemma { font-size: 14px; color: var(--muted); margin: 2px 0 8px }
 .lookup p { line-height: 1.45; color: var(--text); margin: 5px 0 0 }
+.word-translation { margin-top: 11px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere }
+.word-translation small { display: block; font-size: 13px; margin-bottom: 3px }
+.word-translation strong { color: var(--ink); font-size: 17px; font-weight: 580 }
+.word-translation p { margin-top: 2px; font-size: 15px }
+.lookup p + .word-translation { padding-top: 10px; border-top: 1px solid var(--rule) }
 .look-actions { display: flex; align-items: center; gap: 3px; margin-top: 15px; padding-top: 13px; border-top: 1px solid var(--rule) }
 .look-actions .flat { padding-inline: 11px; background: var(--strong); color: var(--on-strong); margin-right: auto; font-weight: 540 }
 .look-actions .flat:hover { background: #fff }

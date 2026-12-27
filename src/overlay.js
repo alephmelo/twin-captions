@@ -34,16 +34,20 @@ function renderTokens(tokens, reading) {
 
 // Keep the word's position in the original subtitle, without ruby readings.
 // A wrapped caption can contain two sentences with the same word.
-function translationText({ word, start }, line, lang) {
+function translationContext({ word, start }, line, lang) {
   let sentence = line;
   try {
     // Treat line wraps as spaces for segmentation while preserving offsets.
     const sentences = new Intl.Segmenter(lang, { granularity: "sentence" }).segment(line.replace(/\n/g, " "));
     const part = sentences.containing(start);
-    if (part) sentence = line.slice(part.index, part.index + part.segment.length);
+    if (part) {
+      sentence = line.slice(part.index, part.index + part.segment.length);
+      start -= part.index;
+    }
   } catch { /* Use the visible caption for unrecognized language tags. */ }
-  sentence = sentence.trim().replace(/\n/g, ["ja", "zh"].includes(base(lang)) ? "" : " ");
-  return sentence && sentence !== word ? word + "\n" + sentence : word;
+  const join = ["ja", "zh"].includes(base(lang)) ? "" : " ";
+  start = sentence.slice(0, start).trimStart().replace(/\n/g, join).length;
+  return { word, start, sentence: sentence.trim().replace(/\n/g, join) };
 }
 
 export class Overlay {
@@ -285,6 +289,7 @@ export class Overlay {
 
   closeWord(resume = true) {
     if (this.card.hidden) return;
+    this.activeWord = null;
     this.card.hidden = true;
     this.card.replaceChildren();
     if (resume && this.resume && this.video.paused) this.app.play();
@@ -293,6 +298,7 @@ export class Overlay {
 
   lookup(i, token) {
     const { video, card, app } = this;
+    this.activeWord = { i, token };
     const lang = app.track(i)?.lang || "und";
     const otherLang = app.track(1 - i)?.lang || "";
     const { word, lemma = word, reading, roman, meaning } = token;
@@ -318,27 +324,52 @@ export class Overlay {
     const note = [lemma !== word && lemma, reading !== word && reading, roman].filter(Boolean).join(" · ");
     if (note) card.append(el("div", "lemma", note));
     if (meaning) card.append(el("p", "", meaning));
+    const context = translationContext(token, line, lang);
+    const code = app.pack(lang);
+    const translation = code ? this.translateWord(code, context) : null;
     const actions = el("div", "look-actions");
     const save = btn("Save word", "save", async event => {
       if (!event.isTrusted) return;
+      save.disabled = true;
+      const english = await translation;
       const ok = await sendMessage({ type: "save", item:
-        { word, lemma, reading, meaning, lang, line, other, otherLang } });
+        { word, lemma, reading, meaning: meaning || english?.word, lang, line,
+          other: other || english?.sentence, otherLang: !other && english?.sentence ? "en" : otherLang } });
       save.textContent = ok ? "Saved" : "Try again";
       save.disabled = ok;
     }, "flat", true);
-    const source = base(lang);
-    const target = otherLang && otherLang !== "und" ? otherLang : (source === "en" ? navigator.language : "en");
     const dict = link("Dictionary", "https://en.wiktionary.org/wiki/" + encodeURIComponent(lemma));
-    const translate = link("Translate", "https://translate.google.com/?" + new URLSearchParams({
-      sl: !source || source === "und" ? "auto" : source,
-      tl: base(target), text: translationText(token, line, lang), op: "translate",
-    }));
     dict.title = "Look up this word on Wiktionary";
-    translate.title = "Open this word and its sentence in Google Translate";
-    actions.append(save, dict, translate);
+    actions.append(save, dict);
+    if (!code) {
+      const source = base(lang);
+      const target = otherLang && otherLang !== "und" ? otherLang : (source === "en" ? navigator.language : "en");
+      const text = context.sentence && context.sentence !== word ? word + "\n" + context.sentence : word;
+      const translate = link("Translate", "https://translate.google.com/?" + new URLSearchParams({
+        sl: !source || source === "und" ? "auto" : source, tl: base(target), text, op: "translate",
+      }));
+      translate.title = "Open this word and its sentence in Google Translate";
+      actions.append(translate);
+    }
     card.append(actions);
     card.hidden = false;
     this.positionWord();
+  }
+
+  async translateWord(code, context) {
+    const section = el("div", "word-translation", "Translating offline…");
+    section.lang = "en";
+    section.setAttribute("role", "status");
+    this.card.append(section);
+    const result = await sendMessage({ type: "offline", op: "lookup", code, ...context });
+    // The viewer may already have selected another word or resumed the video.
+    if (!section.isConnected) return result;
+    if (result?.word) {
+      section.replaceChildren(el("small", "", "English · Offline"), el("strong", "", result.word));
+      if (result.sentence) section.append(el("p", "", result.sentence));
+    } else section.textContent = "Offline translation unavailable. Try again or check your language pack.";
+    this.positionWord();
+    return result;
   }
 
   positionWord() {
