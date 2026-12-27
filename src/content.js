@@ -2,6 +2,7 @@ import { EVENT, RESULT, movieKey, findVideo, defaults, autoPair, choice, clamp, 
 import { parseTrack, timeline, indexCues, cursor, active, matchTiming, subtitleText } from "./cues.js";
 import { Overlay } from "./overlay.js";
 import { fileLanguage } from "./file.js";
+import { connected, contextSignal, extensionCall } from "./runtime.js";
 
 const youtube = location.hostname === "www.youtube.com";
 const waiting = new Map();
@@ -12,7 +13,7 @@ document.addEventListener(RESULT, e => {
     const { id, data } = JSON.parse(e.detail);
     waiting.get(id)?.(data);
   } catch { /* Ignore unrelated page events. */ }
-});
+}, { signal: contextSignal });
 
 function player(cmd, key, props) {
   return new Promise(resolve => {
@@ -95,6 +96,7 @@ class Session {
   inAd() { return youtube && this.overlay.container.classList.contains("ad-showing"); }
 
   nativeVisible(visible) {
+    if (this.done && !visible) return;
     const root = youtube ? document.documentElement : this.overlay.container;
     if (visible !== root.hasAttribute("data-twin-captions")) return;
     if (visible) root.removeAttribute("data-twin-captions");
@@ -121,6 +123,7 @@ class Session {
   }
 
   notify(redraw = true) {
+    if (this.done) return;
     if (redraw) this.version++;
     this.overlay.style();
     if (!this.overlay.panelEl.hidden) this.overlay.panel.update(this.status());
@@ -176,6 +179,7 @@ class Session {
   }
 
   async load(retry = false) {
+    if (this.done) return;
     this.reset();
     const generation = this.generation;
     if (!this.prefs.on || !this.lines.some(l => l.id)) {
@@ -247,7 +251,9 @@ class Session {
   persist() {
     clearTimeout(this.sizeTimer);
     this.sizeTimer = null;
-    chrome.storage.local.set({ prefs: this.prefs }).catch(() => this.overlay.message("Couldn’t save preferences."));
+    extensionCall(() => chrome.storage.local.set({ prefs: this.prefs })).catch(() => {
+      if (!this.done) this.overlay.message("Couldn’t save preferences.");
+    });
   }
 
   rememberPair() {
@@ -337,7 +343,7 @@ class Session {
   }
 
   async command(cmd, value) {
-    if (this.done) return null;
+    if (this.done || !connected()) return null;
     switch (cmd) {
       case "prefs": this.prefsChanged({ ...this.prefs, ...value }); break;
       case "size": {
@@ -381,7 +387,7 @@ class Session {
   }
 
   async tick(align = false) {
-    if (!this.prefs.on || this.done) return;
+    if (this.done || !connected() || !this.prefs.on) return;
     if (this.waitingForVideo && !this.inAd()) { this.refresh(true); return; }
     if (this.loading) return;
     const { video, overlay } = this;
@@ -460,8 +466,10 @@ class Session {
   }
 
   dispose() {
-    if (this.sizeTimer) this.persist();
+    if (this.done) return;
     this.done = true;
+    if (contextSignal.aborted) clearTimeout(this.sizeTimer);
+    else if (this.sizeTimer) this.persist();
     clearInterval(this.tickTimer);
     clearTimeout(this.clockTimer);
     if (this.alignClock) this.video.removeEventListener("timeupdate", this.alignClock);
@@ -483,15 +491,26 @@ function preferences(saved = {}) {
 
 async function initialize() {
   let session;
+  const signal = contextSignal;
+  let discoveryTimer;
+  signal.addEventListener("abort", () => {
+    clearInterval(discoveryTimer);
+    session?.dispose();
+    session = null;
+    for (const finish of waiting.values()) finish(null);
+  }, { once: true });
+
   let prefs = preferences((await chrome.storage.local.get("prefs")).prefs);
+  if (!connected()) return;
   function discover() {
+    if (!connected()) return;
     const key = movieKey();
     const video = key && findVideo();
     if (session && (!video || session.key !== key || session.video !== video || (youtube && !session.overlay.host.isConnected))) {
       session.dispose();
       session = null;
     }
-    if (!video || !video.parentElement) return;
+    if (signal.aborted || !video?.parentElement) return;
     if (!session) session = new Session(key, video, prefs);
     else {
       // Netflix can move the same video into a new watch surface. Keep
@@ -507,13 +526,14 @@ async function initialize() {
     session?.prefsChanged(prefs, true);
   });
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-    if (sender.id !== chrome.runtime.id || !msg?.cmd || !session) return;
-    session.command(msg.cmd, msg.value).then(reply).catch(() => reply(null));
+    if (!connected() || sender.id !== chrome.runtime.id || !msg?.cmd || !session) return;
+    session.command(msg.cmd, msg.value).catch(() => null).then(result => extensionCall(() => reply(result)));
     return true;
   });
 
   document.addEventListener("keydown", event => {
     if (!event.altKey || !session || event.metaKey || event.ctrlKey || event.isComposing || event.defaultPrevented) return;
+    if (!connected()) return;
     const target = event.composedPath()[0];
     if (target?.isContentEditable || target?.matches?.("input, textarea, select, [role=textbox]")) return;
     const step = { Minus: -1, NumpadSubtract: -1, Equal: 1, NumpadAdd: 1, Digit0: 0, Numpad0: 0 }[event.code];
@@ -528,12 +548,12 @@ async function initialize() {
     else return;
     event.preventDefault();
     event.stopPropagation();
-  }, true);
-  document.addEventListener("yt-navigate-finish", discover);
-  document.addEventListener("loadedmetadata", () => { if (session) session.nextCheck = 0; discover(); }, true);
-  window.addEventListener("pageshow", discover);
-  window.addEventListener("pagehide", () => { session?.dispose(); session = null; });
-  setInterval(discover, 1200);
+  }, { capture: true, signal });
+  document.addEventListener("yt-navigate-finish", discover, { signal });
+  document.addEventListener("loadedmetadata", () => { if (session) session.nextCheck = 0; discover(); }, { capture: true, signal });
+  window.addEventListener("pageshow", discover, { signal });
+  window.addEventListener("pagehide", () => { session?.dispose(); session = null; }, { signal });
+  discoveryTimer = setInterval(discover, 1200);
   discover();
 }
-initialize();
+extensionCall(initialize);

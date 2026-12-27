@@ -1,6 +1,7 @@
 import { el, btn, mark, link } from "./dom.js";
 import { Panel, captionSize } from "./panel.js";
 import { base, clamp } from "./common.js";
+import { sendMessage } from "./runtime.js";
 import panelCSS from "./panel.css";
 import overlayCSS from "./overlay.css";
 
@@ -224,12 +225,12 @@ export class Overlay {
     const saved = ja && this.tokens.get(text);
     draw(saved || split(text, lang));
     if (ja && !saved) {
-      chrome.runtime.sendMessage({ type: "japanese", line: text }).then(tokens => {
+      sendMessage({ type: "japanese", line: text }).then(tokens => {
         if (!Array.isArray(tokens) || !this.host.isConnected) return;
         this.tokens.set(text, tokens);
         if (this.tokens.size > 160) this.tokens.delete(this.tokens.keys().next().value);
         if (this.last[index] === signature) draw(tokens);
-      }).catch(() => {});
+      });
     }
   }
 
@@ -271,8 +272,8 @@ export class Overlay {
     const actions = el("div", "look-actions");
     const save = btn("Save word", "save", async event => {
       if (!event.isTrusted) return;
-      const ok = await chrome.runtime.sendMessage({ type: "save", item:
-        { word, lemma, reading, meaning, lang, line, other, otherLang } }).catch(() => false);
+      const ok = await sendMessage({ type: "save", item:
+        { word, lemma, reading, meaning, lang, line, other, otherLang } });
       save.textContent = ok ? "Saved" : "Try again";
       save.disabled = ok;
     }, "flat", true);

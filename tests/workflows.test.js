@@ -21,6 +21,75 @@ async function use(t, url, custom) {
   return b;
 }
 
+// Use the browser's real extension lifecycle. A page refresh alone cannot
+// reproduce a content script running after its extension has gone away.
+async function changeExtension({ context, popup }, action) {
+  const manager = await context.newPage();
+  await manager.goto("chrome://extensions/");
+  const card = manager.locator("extensions-item").filter({ hasText: "Twin Captions" });
+  if (action === "reload") {
+    const developer = manager.locator("extensions-toolbar #devMode");
+    if (!await developer.evaluate(toggle => toggle.checked)) await developer.click();
+  }
+  await Promise.all([
+    popup.waitForEvent("close"),
+    card.locator(action === "reload" ? "#dev-reload-button" : "#enableToggle").click(),
+  ]);
+}
+
+test("YouTube · reload the extension with a video open, then refresh into the saved pair", async t => {
+  const browser = await use(t, youtube);
+  const { page, menu, context } = browser;
+  await choose(menu, "bottom", "Arabic");
+  await caption(menu, 1, texts.ar[0]);
+  const cat = menu.locator("ruby").filter({ hasText: "猫" }).first();
+  await cat.waitFor();
+  await click(menu, "Close panel");
+  await cat.click();
+  await click(menu, "Save word");
+  await menu.getByText("Saved", { exact: true }).waitFor();
+  assert.equal(await page.locator(".caption-window").isVisible(), false);
+
+  await changeExtension(browser, "reload");
+  // The stale script used to attempt both a delayed write and a request
+  // for fresh Japanese readings as playback moved to the next subtitle.
+  await page.keyboard.press("Alt+Equal");
+  await page.locator("video").evaluate(video => { video.currentTime = 3.3; });
+  await menu.waitFor({ state: "detached" });
+  await page.locator(".caption-window").waitFor();
+  assert.equal(await page.locator("html").getAttribute("data-twin-captions"), null);
+  await page.evaluate(() => document.dispatchEvent(new Event("yt-navigate-finish")));
+  await page.keyboard.press("Alt+c");
+  assert.equal(await menu.count(), 0);
+
+  await page.reload();
+  await caption(menu, 1, texts.ar[0]);
+  await cat.waitFor();
+  assert.equal(await menu.count(), 1);
+  await page.keyboard.press("Alt+c");
+  const opened = context.waitForEvent("page");
+  await click(menu, "Saved words");
+  await (await opened).getByRole("heading", { name: "猫" }).waitFor();
+});
+
+test("Netflix · disabling the extension gives the playing video and browser captions back", async t => {
+  const browser = await use(t, netflix, stationTracks);
+  const { page, menu } = browser;
+  const video = page.locator("video");
+  await toggle(menu);
+  await caption(menu, 0, "Fahrkarten");
+  assert.equal(await video.evaluate(v => v.textTracks[0].mode), "hidden");
+  await video.evaluate(v => v.play());
+  await changeExtension(browser, "disable");
+  await menu.waitFor({ state: "detached" });
+  await page.locator(".player-timedtext").waitFor();
+  assert.equal(await page.locator("[data-twin-captions]").count(), 0);
+  assert.deepEqual(await video.evaluate(v => [...v.textTracks].map(t => t.mode)), ["showing", "hidden"]);
+  assert.equal(await video.evaluate(v => v.paused), false);
+  await video.evaluate(v => v.dispatchEvent(new Event("loadedmetadata")));
+  assert.equal(await menu.count(), 0);
+});
+
 // Sample the rendered frame through the middle of a row. Its layout box can
 // be wider than the visible background, especially with balanced text.
 async function pixelRow(page, y) {

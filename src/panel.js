@@ -2,6 +2,7 @@ import { el, btn, icon, link, control, mark, picker, searchBox, fold } from "./d
 import { defaults, language, sizeRange } from "./common.js";
 import { decodeFile } from "./file.js";
 import { MAX_BYTES, timeLabel } from "./cues.js";
+import { sendMessage } from "./runtime.js";
 
 const kinds = { sub: "Subtitles", cc: "Closed captions", asr: "Auto-generated", forced: "Selected scenes only", auto: "Auto-translate", file: "Local file" };
 const lineName = ["Top line", "Bottom line"];
@@ -111,7 +112,7 @@ export class Panel {
     header.append(mark(), el("h1", "", "Twin Captions"));
     if (this.state) header.append(control("Enable Twin Captions", this.state.prefs.on, on => this.send("prefs", { on })));
     if (this.close) header.append(
-      btn("Saved words", "book", () => chrome.runtime.sendMessage({ type: "library" }), "icon-button compact-library"),
+      btn("Saved words", "book", () => sendMessage({ type: "library" }), "icon-button compact-library"),
       btn("Close panel", "close", this.close),
     );
     return header;
@@ -119,7 +120,7 @@ export class Panel {
 
   footer() {
     const foot = el("footer", "panel-footer");
-    foot.append(btn("Saved words", "book", () => chrome.runtime.sendMessage({ type: "library" }), "flat", true));
+    foot.append(btn("Saved words", "book", () => sendMessage({ type: "library" }), "flat", true));
     if (this.state) {
       const shortcut = el("span", "shortcut", "Open player menu");
       shortcut.append(el("kbd", "", "Alt + C"));
