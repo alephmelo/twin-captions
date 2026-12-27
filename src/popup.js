@@ -6,11 +6,16 @@ document.head.append(el("style", "", css));
 watchInterfaceFont();
 const panel = new Panel(document.querySelector("#popup"), send);
 let target;
+let adjustment = 0;
 
 async function send(cmd, value) {
   if (!target) return;
+  if (cmd === "adjust") adjustment++;
+  const before = adjustment;
   const result = await chrome.tabs.sendMessage(target, { cmd, value }).catch(() => null);
   if (cmd === "transcript" || cmd === "adjust") return result;
+  // A poll started before the most recent slider input is already stale.
+  if (cmd === "status" && before !== adjustment) return;
   if (result?.prefs) panel.update(result, cmd !== "status" && cmd !== "size");
   else if (panel.state || !panel.node.firstChild) panel.empty();
   return result;

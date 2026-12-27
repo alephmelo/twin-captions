@@ -349,6 +349,9 @@ export class Panel {
         slider.style.setProperty("--fill", (slider.valueAsNumber - min) / (max - min) * 100 + "%");
       };
       const adjust = value => {
+        // The popup can switch tabs before the next player status arrives.
+        // Keep the value locally without mutating the session's preferences.
+        this.state.prefs = { ...this.state.prefs, [key]: value };
         showValue(value);
         this.send("adjust", { [key]: value });
       };

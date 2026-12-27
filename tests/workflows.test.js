@@ -1311,6 +1311,9 @@ test("Settings · rewrap both languages at a live video width and restore the or
   });
   await width.press("Home");
   await checkWidth(30);
+  await click(popup, "Languages");
+  await click(popup, "Settings");
+  assert.equal(await width.inputValue(), "30", "Keep recent input when switching tabs before the next status poll.");
   await width.press("End");
   await checkWidth(100);
   await click(popup, "Reset caption width");
