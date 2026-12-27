@@ -42,6 +42,10 @@ test("Live Brave · Netflix trailer, full Japanese, swap, seek and another langu
     await ready();
   }
   assert.equal(await nativeTrack() === original, true, "Restore Netflix’s initial subtitle choice.");
+  await button("Adjust timing").click();
+  const match = panel.getByRole("switch", { name: "Match bottom line to top" });
+  assert.equal(await match.getAttribute("aria-checked"), "true");
+  await button("Adjust timing").click();
   await button("Transcript").click();
   const speed = panel.getByLabel("Playback speed");
   for (const rate of [.75, 1]) {
@@ -70,6 +74,19 @@ test("Live Brave · Netflix trailer, full Japanese, swap, seek and another langu
   await captions.first().filter({ hasText: japanese }).waitFor();
   await captions.first().locator("rt").first().waitFor();
   await captions.nth(1).filter({ hasText: /[a-z]{2}/i }).waitFor();
+  // Compare in the page so failed assertions never print Netflix dialogue.
+  const agrees = await menu.evaluate(host => {
+    const root = host.shadowRoot;
+    const row = root.querySelector(".cue-row.current");
+    const text = node => node?.textContent.trim().replace(/\s+/g, " ");
+    const pair = [row?.querySelector(":scope > div > div"), row?.querySelector("small")];
+    return [...root.querySelectorAll(".caption")].every((caption, i) => {
+      const copy = caption.cloneNode(true);
+      copy.querySelectorAll("rt").forEach(reading => reading.remove());
+      return text(copy) === text(pair[i]);
+    });
+  });
+  assert.ok(agrees, "Both paused lines should match the highlighted transcript row.");
   assert.ok(await showsFont(captions.nth(1)), "Netflix should render the packaged font.");
   assert.ok(await showsFont(panel.locator("h1"), "TC Source Serif 4"));
   assert.ok(await showsFont(button("Settings")));
