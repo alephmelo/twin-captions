@@ -351,6 +351,26 @@ test("Netflix · match split translations in the player, lookup and transcript i
   assert.equal(await captions.last().innerText(), "Die Fahrkarten! Wo ist der Zug?");
 });
 
+test("Netflix · a long scene label must not swallow a sequence of short replies", async t => {
+  const { page, menu } = await use(t, netflix, function sceneLabel() {
+    const video = document.querySelector("video");
+    const top = video.addTextTrack("subtitles", "German", "de");
+    top.mode = "showing";
+    top.addCue(new VTTCue(0, 8, "Berlin, Hauptbahnhof"));
+    const bottom = video.addTextTrack("captions", "English", "en");
+    bottom.mode = "hidden";
+    for (const [i, line] of ["Here!", "Which way?", "Left.", "Are you sure?", "Yes."].entries()) {
+      bottom.addCue(new VTTCue(i * 1.5, (i + 1) * 1.5, line));
+    }
+  });
+  await toggle(menu);
+  await caption(menu, 0, "Berlin");
+  assert.equal(await menu.locator(".caption").last().innerText(), "Here!");
+  await page.locator("video").evaluate(v => { v.currentTime = 6.5; });
+  await caption(menu, 1, "Yes.");
+  assert.equal(await menu.locator(".caption").last().innerText(), "Yes.");
+});
+
 test("Netflix · use independent timings on request or when the two offsets differ", async t => {
   const { page, menu } = await use(t, netflix, stationTracks);
   await page.locator("video").evaluate(v => { v.currentTime = .55; });

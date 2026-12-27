@@ -57,11 +57,13 @@ export function cursor(cues, time) {
   return lo - 1;
 }
 
+const MAX_ACTIVE = 4;
+
 export function active(cues, time) {
   const found = [];
   for (let i = cursor(cues, time); i >= 0 && cues[i].latest > time; i--) {
     if (cues[i].end > time) found.unshift(cues[i]);
-    if (found.length === 4) break;
+    if (found.length === MAX_ACTIVE) break;
   }
   return found;
 }
@@ -71,23 +73,27 @@ export function active(cues, time) {
 // This ignores small overlaps with the previous or next line. Keep each
 // bottom cue only once, even when it spans several consecutive top cues.
 export function matchTiming(top, bottom) {
-  const spans = new Map();
-  function match(a, b) {
-    const span = spans.get(b);
-    if (!span) spans.set(b, { start: a.start, end: a.end, text: b.text });
-    else {
-      span.start = Math.min(span.start, a.start);
-      span.end = Math.max(span.end, a.end);
-    }
-  }
+  const groups = new Map();
   for (const b of bottom) {
     for (const a of active(top, (b.start + b.end) / 2)) {
-      if (b.end - b.start <= a.end - a.start) match(a, b);
+      if (b.end - b.start > a.end - a.start) continue;
+      if (!groups.has(a)) groups.set(a, []);
+      groups.get(a).push(b);
     }
   }
+  const spans = new Map();
   for (const a of top) {
+    const parts = groups.get(a) || [];
     for (const b of active(bottom, (a.start + a.end) / 2)) {
-      if (a.end - a.start < b.end - b.start) match(a, b);
+      if (a.end - a.start < b.end - b.start) parts.push(b);
+    }
+    // A long sign or sound effect may overlap a whole conversation. Keep
+    // those replies on their own clock instead of dropping words on screen.
+    if (parts.length > MAX_ACTIVE) continue;
+    for (const b of parts) {
+      const span = spans.get(b);
+      if (span) span.end = Math.max(span.end, a.end);
+      else spans.set(b, { start: a.start, end: a.end, text: b.text });
     }
   }
   // Keep sounds and dialogue with no counterpart on their original clock.
