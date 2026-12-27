@@ -368,6 +368,67 @@ test("Netflix · use independent timings on request or when the two offsets diff
   await caption(menu, 1, "train");
 });
 
+// A final text assertion misses one-frame flashes. Observe each rendered pair
+// while the browser is playing the clip, including any intermediate blanks.
+async function watchCaptions(menu) {
+  return menu.evaluateHandle(host => {
+    const rows = [...host.shadowRoot.querySelectorAll(".caption")];
+    const frames = [];
+    const record = () => frames.push(rows.map(row => row.textContent));
+    const observer = new MutationObserver(record);
+    for (const row of rows) observer.observe(row, { childList: true });
+    record();
+    return () => { observer.disconnect(); return frames; };
+  });
+}
+
+test("Netflix · switch both lines directly across short gaps and clear them for silence", async t => {
+  const { page, menu } = await use(t, netflix, stationTracks);
+  const video = page.locator("video");
+  await video.evaluate(v => { v.currentTime = 2.5; });
+  await toggle(menu);
+  await caption(menu, 0, "Fahrkarten");
+  await click(menu, "Close panel");
+  const history = await watchCaptions(menu);
+  await video.evaluate(v => v.play());
+  await caption(menu, 0, "Beeil");
+  await video.evaluate(v => v.pause());
+  assert.deepEqual(await history.evaluate(stop => stop()), [
+    ["Die Fahrkarten! Wo ist der Zug?", "The tickets! Where is the train?"],
+    ["Gleis drei.", "Platform three. Hurry!"],
+    ["Beeil dich!", "Platform three. Hurry!"],
+  ]);
+  await video.evaluate(v => { v.currentTime = 6.01; });
+  await menu.locator(".caption").first().waitFor({ state: "hidden" });
+  assert.deepEqual(await menu.locator(".caption").allTextContents(), ["", ""]);
+});
+
+test("Netflix · hold both words through a delayed automatic pause until playback resumes", async t => {
+  const { page, menu } = await use(t, netflix);
+  const video = page.locator("video");
+  await video.evaluate(v => {
+    const player = window.netflix.appContext.state.playerApp.getAPI().videoPlayer.getVideoPlayerBySessionId(1);
+    // The session acknowledges the request before the media element stops.
+    const pause = player.pause;
+    player.pause = () => { setTimeout(pause, 180); };
+    v.currentTime = 2.6;
+  });
+  await choose(menu, "bottom", "German");
+  await caption(menu, 1, "Katze");
+  await toggle(menu, "Pause after each line");
+  await click(menu, "Close panel");
+  const history = await watchCaptions(menu);
+  await video.evaluate(v => v.play());
+  await page.waitForFunction(() => document.querySelector("video").paused);
+  assert.deepEqual(await history.evaluate(stop => stop()), [[texts.en[0], texts.de[0]]]);
+  await menu.getByText("Katze", { exact: true }).click();
+  await click(menu, "Close word");
+  assert.deepEqual(await page.evaluate(() => window.playbackCalls), ["pause"]);
+  await video.evaluate(v => v.play());
+  await caption(menu, 0, "quiet");
+  await caption(menu, 1, "Morgen");
+});
+
 test("Netflix · keep each paused line clickable without rewinding the player", async t => {
   const { page, menu } = await use(t, netflix);
   const video = page.locator("video");

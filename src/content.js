@@ -76,6 +76,8 @@ class Session {
         this.clockTimer = setTimeout(() => this.tick(true), 0);
       };
       video.addEventListener("timeupdate", this.alignClock);
+      this.resume = () => { this.holdEnd = false; };
+      video.addEventListener("play", this.resume);
     }
     this.tickTimer = setInterval(() => this.tick(), 60);
     this.nextCheck = 0;
@@ -280,7 +282,19 @@ class Session {
 
   timedText(line, time, transcript = false) {
     const match = line.matched && this.prefs.matchTiming && this.lines[0].offset === line.offset;
-    const cues = active(match ? line.matched : line.cues, time - line.offset);
+    let at = time - line.offset;
+    if (!youtube && !transcript && line.mode === "timed") {
+      // Bridge only the few blank frames between adjacent Netflix captions.
+      // Use the same instant for both matched lines, without moving the real
+      // boundaries used by auto-pause, looping, seeking or transcript search.
+      const clock = match ? this.lines[0].cues : line.cues;
+      const i = cursor(clock, at);
+      if (i >= 0 && clock[i + 1]) {
+        const end = clock[i].latest;
+        if (at >= end && clock[i + 1].start - end <= .18) at = end - .001;
+      }
+    }
+    const cues = active(match ? line.matched : line.cues, at);
     return cues.map(c => c.text).join(match || transcript ? " " : "\n");
   }
 
@@ -389,10 +403,13 @@ class Session {
       }
       time += this.clockDelta;
     }
-    if (this.pausedEnd != null && (time > this.pausedEnd + .45 || time < this.pausedEnd - .25)) this.pausedEnd = null;
-    // Hold the final instant for study without replaying the end of the
-    // sentence or asking Netflix to seek on every automatic pause.
-    if (!youtube && video.paused && this.prefs.pause && this.pausedEnd != null) {
+    if (this.pausedEnd != null) {
+      const grace = youtube ? .45 : .45 * Math.max(1, video.playbackRate);
+      if (!this.prefs.pause || time > this.pausedEnd + grace || time < this.pausedEnd - .25) this.pausedEnd = null;
+    }
+    // Netflix can acknowledge a pause several frames before the video stops.
+    // Hold from the request until the next play event, without a rewind.
+    if (!youtube && this.holdEnd && this.pausedEnd != null) {
       time = Math.min(time, this.pausedEnd - .001);
     }
     const index = anchor ? cursor(anchor.cues, time - anchor.offset) : -1;
@@ -404,6 +421,7 @@ class Session {
       if (this.lastTime < end && time >= end - .02) {
         if (this.loop >= 0) { this.jump(this.loop); return; }
         if (this.prefs.pause && end !== this.pausedEnd) {
+          this.holdEnd = true;
           this.pause();
           this.lastTime = -1;
           if (youtube) player("seek", this.key, { value: Math.max(previous.start + anchor.offset, end - .07, 0) });
@@ -438,6 +456,7 @@ class Session {
     clearInterval(this.tickTimer);
     clearTimeout(this.clockTimer);
     if (this.alignClock) this.video.removeEventListener("timeupdate", this.alignClock);
+    if (this.resume) this.video.removeEventListener("play", this.resume);
     this.overlay.remove();
     this.nativeVisible(true);
     player("off", this.key);
