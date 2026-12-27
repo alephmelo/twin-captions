@@ -65,8 +65,7 @@ test("German · close the popup mid-download, restart the translator offline and
   await top.getByText("Tür", { exact: true }).click();
   await top.getByText("Schloss", { exact: true }).click();
   await card.locator("strong").filter({ hasText: /lock/i }).waitFor();
-  assert.match(await card.locator("p").innerText(), /lock on the door is broken/i);
-  assert.doesNotMatch(await card.innerText(), /come with|come on/i);
+  assert.match(await card.innerText(), /^(?:the )?lock\n+the lock on the door is broken\.?$/i);
   assert.equal(await menu.locator('a[href*="translate.google"]').count(), 0);
   await click(menu, "Save word");
   await menu.getByText("Saved", { exact: true }).waitFor();

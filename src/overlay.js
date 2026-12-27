@@ -365,7 +365,7 @@ export class Overlay {
     // The viewer may already have selected another word or resumed the video.
     if (!section.isConnected) return result;
     if (result?.word) {
-      section.replaceChildren(el("small", "", "English · Offline"), el("strong", "", result.word));
+      section.replaceChildren(el("strong", "", result.word));
       if (result.sentence) section.append(el("p", "", result.sentence));
     } else section.textContent = "Offline translation unavailable. Try again or check your language pack.";
     this.positionWord();
