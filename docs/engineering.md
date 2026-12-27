@@ -1,12 +1,8 @@
 # Implementation and verification
 
-## What I inspected
+## Scope
 
-The installed [Language Reactor](https://chromewebstore.google.com/detail/language-reactor/hoombieeljmmljlkjmnheibnpciblicm) directory identified version 6.0.1. macOS allowed file metadata checks and blocked reading the contents directly. I inspected the official 6.0.1 Chrome distribution separately. All 13 JavaScript files had matching byte counts in the installed copy. Size matches alone cannot establish byte-for-byte identity.
-
-The distribution has separate YouTube and Netflix page adapters, content scripts and a background worker. Its player scripts reference caption tracks, timed text and messaging between page and extension contexts. The language tools reference hiragana, romaji, dictionaries and online services. These observations describe the package structure. They do not establish which individual features are currently paid.
-
-Twin Captions is an independent implementation. It does not include Language Reactor code, assets, credentials, subscription logic or server calls. It does not alter the installed extension.
+Twin Captions is an independent implementation. The review of [Language Reactor](https://chromewebstore.google.com/detail/language-reactor/hoombieeljmmljlkjmnheibnpciblicm) 6.0.1 covered its public package structure and player integrations. Twin Captions uses no Language Reactor code, assets, credentials or services.
 
 ## Playback architecture
 
@@ -47,7 +43,7 @@ Live, signed-out Brave sessions rendered English and Japanese on a public YouTub
 
 A live Netflix check used the expanded public trailer on the [Stranger Things title page](https://www.netflix.com/title/80057281). It loaded Japanese and English, changed speed, sought from the transcript, opened a Japanese reading while paused and clicked an English word during playback. It checked pause and resume, looked up words after two consecutive automatic pauses, swapped the pair, loaded Brazilian Portuguese with Arabic and verified restoration of the original subtitle selection. The larger background videos were left alone. Separate signed-out checks compared both paused captions with the selected transcript entry for German and English, then Japanese and English, in both orders.
 
-A signed-in episode check in Brave, with permission, reproduced a German cue spanning two English cues. With matching enabled and both offsets at zero, both English parts appeared with the German line from the start through automatic pause. Word lookup worked in both languages in the normal and fullscreen players. Regression tests use original sample text. No account data, episode identifiers or dialogue from that session are included in this project.
+A Netflix playback check in Brave reproduced a German cue spanning two English cues. With matching enabled and both offsets at zero, both English parts appeared with the German line from the start through automatic pause. Word lookup worked in both languages in the normal and fullscreen players. Regression tests use original sample text.
 
 Controlled Netflix tests use a real Brave video element and a simulated session. They exercise split translations in both orders, a three-second difference between the media and episode clocks, missing and stale readings, short backward seeks, transparent controls above the video, fullscreen, resizing and moving the player, and background or preloaded videos. Tests observe intermediate caption changes across short gaps and delayed automatic pauses to catch flashes. They also cover WebVTT and TTML, regional choices, subtitle URLs delivered only after selection, native text with line breaks, scene-only options and delayed catalog updates during a loop or word lookup.
 

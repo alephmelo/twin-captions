@@ -4,8 +4,17 @@ Pick two subtitle tracks for the same video on desktop YouTube or Netflix. Eithe
 
 ## Install in Brave
 
+If you cloned the repository or downloaded GitHub’s source ZIP, open the project directory in a terminal and build the extension with Node.js 24 and npm.
+
+```sh
+npm ci
+npm run build
+```
+
+This creates the `extension` directory. If you already have a packaged `twin-captions.zip`, extract it and skip the build.
+
 1. Open `brave://extensions` and enable **Developer mode**.
-2. Choose **Load unpacked** and select the `extension` directory in this project. If you have the ZIP, extract it first and select the directory containing `manifest.json`. Keep the directory in place.
+2. Choose **Load unpacked** and select `extension` or the extracted directory containing `manifest.json`. Keep the directory in place.
 3. Refresh any existing YouTube or Netflix tabs. On a video, press **Option+C** on a Mac or **Alt+C** elsewhere, or click the Twin Captions icon in the toolbar.
 4. Switch on **Twin Captions**. Click the top and bottom rows to search by language name or code. The middle button swaps them. Choose **Off** on the bottom row for one line.
 
@@ -82,17 +91,15 @@ The manifest declares local storage, an offscreen document for translation, and 
 
 Track selection can make the player request subtitle data. The extension also requests the subtitle or transcript choices supplied by YouTube or Netflix, including Netflix subtitle delivery hosts. It may read the original YouTube transcript to check whether the service silently returned it for a different language. It keeps recent track data in memory. A page may see text displayed on it. Imported files are parsed locally.
 
-Preferences and words you explicitly save are kept in extension-local storage. Saving a word also saves its sentence and the other visible language as context. No video title or URL is stored with the word. Export anything you want to keep before removing the extension.
+Preferences and words you explicitly save are kept in extension-local storage. Saving a word also saves its sentence and the other visible language as context. No video title or URL is stored with the word. Export anything you want to keep before removing the extension. The downloaded `twin-captions.tsv` contains your notes and saved captions in plain text.
 
 Following **Dictionary** sends the word’s base form to Wiktionary. Following **Translate** sends the clicked word and its sentence to Google Translate, including when you click a word from an imported file. The text is part of the link and may appear in browser history. Opening the word card alone keeps the lookup local.
 
 ## Development
 
-The local build is ready to load. From a clean source checkout use Node.js 24 and npm, then run the following commands.
+After installing the dependencies above, you can run the tests and create a packaged ZIP.
 
 ```sh
-npm ci
-npm run build
 npm test
 npm run test:live
 npm run package
