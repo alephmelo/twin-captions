@@ -62,12 +62,34 @@ function ytPlayer() {
 
 function nfPlayer() {
   const video = document.querySelector("video");
+  // The watch page puts a transparent click target above a separate video
+  // stacking context. An overlay inside the canvas can look fine but miss clicks.
+  const view = video.parentElement;
+  const watch = document.createElement("div");
+  watch.className = "watch-video";
+  watch.style.cssText = "position:relative;width:1200px;height:675px;margin:80px auto";
+  view.before(watch);
+  watch.append(view);
+  view.style.cssText = "margin:0;isolation:isolate";
+  const canvas = document.createElement("div");
+  canvas.dataset.uia = "video-canvas";
+  canvas.style.cssText = "position:absolute;inset:0;transform:translateZ(0)";
+  view.prepend(canvas);
+  canvas.append(video);
+  const controls = document.createElement("div");
+  controls.dataset.uia = "controls-standard";
+  controls.style.cssText = "position:absolute;inset:0;z-index:2";
+  watch.append(controls);
+  window.controlClicks = 0;
+  controls.addEventListener("click", () => { window.controlClicks++; });
   const langs = ["en", "ja", "ar", "pt-BR", "pt-PT", "de"];
   const off = { isNoneTrack: true, trackId: "off" };
   let current = off;
   let native = [];
   const session = {
     getMovieId: () => location.pathname.split("/").pop(),
+    play() { return video.play(); },
+    pause() { video.pause(); },
     getTimedTextTrackList: () => native,
     getTimedTextTrack: () => current,
     setTimedTextTrack(t) { current = t; },

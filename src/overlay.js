@@ -77,7 +77,14 @@ export class Overlay {
     this.panelEl.hidden = this.card.hidden = this.toast.hidden = true;
     this.ui.append(this.lines, this.tools, this.card, this.panelEl, this.toast);
     this.root.append(el("style", "", panelCSS + overlayCSS), this.ui);
-    this.container.append(this.host);
+    const mount = () => {
+      // Only descendants of the active fullscreen element are painted.
+      const full = document.fullscreenElement;
+      const parent = full && full !== video && container.contains(full) && full.contains(video) ? full : container;
+      if (this.host.parentElement !== parent) parent.append(this.host);
+    };
+    mount();
+    document.addEventListener("fullscreenchange", mount, { signal });
     this.panel = new Panel(this.panelEl, send, () => this.closePanel());
     this.tokens = new Map();
     this.last = ["", ""];

@@ -41,7 +41,11 @@ function liveText() {
   return Array.from(document.querySelectorAll(selector), el => el.textContent.trim()).filter(Boolean).join(" ").slice(0, 1000);
 }
 function getContainer(video) {
-  return video.closest("#movie_player, .watch-video--player-view, [data-uia='video-canvas'], [data-uia='nf-player-wrapper'], .watch-video") || video.parentElement;
+  if (youtube) return video.closest("#movie_player") || video.parentElement;
+  // Netflix's canvas and playback controls can be siblings in separate
+  // stacking contexts. Prefer their common watch surface over the nearest layer.
+  return video.closest(".watch-video") || video.closest("[data-uia='nf-player-wrapper']") ||
+    video.closest(".watch-video--player-view") || video.closest("[data-uia='video-canvas']") || video.parentElement;
 }
 
 class Session {

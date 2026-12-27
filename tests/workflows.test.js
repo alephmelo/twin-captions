@@ -160,6 +160,47 @@ test("YouTube · independent translation sources, swaps, RTL and a persistent pa
   assert.equal(await page.evaluate(() => document.getElementById("movie_player").isSubtitlesOn()), false);
 });
 
+test("Netflix · click both caption lines above watch controls, look up a word and resume only if playing", async t => {
+  const b = await launch();
+  const { page, context, menu, popup, open } = b;
+  t.after(async () => { await context.close(); assert.deepEqual(b.errors, []); });
+  await simulate(b, netflix);
+  await page.bringToFront();
+  await popup.reload();
+  await toggle(popup);
+  await caption(menu, 0, texts.en[0]);
+  const video = page.locator("video");
+  const lookup = menu.locator(".lookup");
+  const cat = menu.getByText("cat", { exact: true });
+  await cat.click({ timeout: 1800 });
+  await lookup.getByText("cat", { exact: true }).waitFor();
+  await click(menu, "Close word");
+  assert.ok(await video.evaluate(v => v.paused));
+  const kanji = menu.locator("ruby").filter({ hasText: "猫" }).first();
+  await kanji.waitFor();
+  await video.evaluate(v => v.play());
+  await kanji.locator("rt").click();
+  await lookup.getByText("猫", { exact: true }).waitFor();
+  assert.ok(await video.evaluate(v => v.paused));
+  await click(menu, "Save word");
+  await lookup.getByText("Saved", { exact: true }).waitFor();
+  await click(menu, "Close word");
+  await page.waitForFunction(() => !document.querySelector("video").paused);
+  await open();
+  await click(menu, "Close panel");
+  assert.equal(await page.evaluate(() => window.controlClicks), 0);
+  await page.locator('[data-uia="controls-standard"]').click({ position: { x: 90, y: 80 } });
+  assert.equal(await page.evaluate(() => window.controlClicks), 1, "Bare video must still receive its own controls.");
+  await video.evaluate(v => { v.pause(); v.currentTime = 0; });
+  await page.locator(".watch-video--player-view").evaluate(view => view.requestFullscreen());
+  await cat.click();
+  await lookup.getByText("cat", { exact: true }).waitFor();
+  await page.evaluate(() => document.exitFullscreen());
+  await click(menu, "Close word");
+  await cat.click();
+  await lookup.getByText("cat", { exact: true }).waitFor();
+});
+
 test("Netflix · mixed TTML/VTT, two regional tracks, sync, transcript seeking and episode prefetch", async t => {
   const { page, menu, requests, open } = await use(t, netflix);
   await toggle(menu);
