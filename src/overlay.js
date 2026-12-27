@@ -49,14 +49,13 @@ export class Overlay {
   constructor(app, video, container) {
     this.app = app;
     this.video = video;
-    this.container = container;
+    this.showOnMove = () => this.showButton();
     this.controller = new AbortController();
     const { signal } = this.controller;
     this.host = el("twin-captions-player");
     this.host.style.cssText = "position:absolute;inset:0;pointer-events:none;display:block;z-index:2147483600;";
     this.root = this.host.attachShadow({ mode: "open" });
     this.ui = el("div", "app");
-    if (container.matches("[data-uia='nf-player-wrapper']")) this.ui.classList.add("netflix-preview");
     this.launcher = btn("Twin Captions (Alt+C)", null, () => this.openPanel(), "launcher");
     this.launcher.replaceChildren(mark());
     const send = (cmd, value) => app.command(cmd, value);
@@ -77,14 +76,8 @@ export class Overlay {
     this.panelEl.hidden = this.card.hidden = this.toast.hidden = true;
     this.ui.append(this.lines, this.tools, this.card, this.panelEl, this.toast);
     this.root.append(el("style", "", panelCSS + overlayCSS), this.ui);
-    const mount = () => {
-      // Only descendants of the active fullscreen element are painted.
-      const full = document.fullscreenElement;
-      const parent = full && full !== video && container.contains(full) && full.contains(video) ? full : container;
-      if (this.host.parentElement !== parent) parent.append(this.host);
-    };
-    mount();
-    document.addEventListener("fullscreenchange", mount, { signal });
+    this.mount(container);
+    document.addEventListener("fullscreenchange", () => this.mount(this.container), { signal });
     this.panel = new Panel(this.panelEl, send, () => this.closePanel());
     this.tokens = new Map();
     this.last = ["", ""];
@@ -105,7 +98,6 @@ export class Overlay {
       if (this.hoverPaused && this.card.hidden && video.paused) app.play();
       this.hoverPaused = false;
     });
-    this.container.addEventListener("pointermove", () => this.showButton(), { signal });
     document.addEventListener("pointerdown", event => {
       if (event.composedPath().includes(this.host)) return;
       this.closePanel();
@@ -113,10 +105,41 @@ export class Overlay {
     }, { signal, capture: true });
     video.addEventListener("play", () => { this.closeWord(false); this.updateHint(); }, { signal });
     video.addEventListener("pause", () => this.updateHint(), { signal });
-    this.resize = new ResizeObserver(() => this.style());
+    this.resize = new ResizeObserver(() => { this.fitVideo(); this.style(); });
     this.resize.observe(video);
+    if (location.hostname === "www.netflix.com") this.resize.observe(this.host);
     this.style();
     this.showButton();
+  }
+
+  mount(container) {
+    if (this.container !== container) {
+      this.container?.removeEventListener("pointermove", this.showOnMove);
+      if (this.container?.hasAttribute("data-twin-captions")) {
+        this.container.removeAttribute("data-twin-captions");
+        container.setAttribute("data-twin-captions", "active");
+      }
+      this.container = container;
+      container.addEventListener("pointermove", this.showOnMove, { signal: this.controller.signal });
+      this.ui.classList.toggle("netflix-preview", container.matches("[data-uia='nf-player-wrapper']"));
+    }
+    // Only descendants of the active fullscreen element are painted.
+    const full = document.fullscreenElement;
+    const parent = full && full !== this.video && container.contains(full) && full.contains(this.video) ? full : container;
+    if (this.host.parentElement !== parent) parent.append(this.host);
+    this.fitVideo();
+  }
+
+  fitVideo() {
+    if (location.hostname !== "www.netflix.com") return;
+    // The host sits over the controls, but the menu, words and hit targets
+    // belong to the video. Percentages also work inside a scaled player.
+    const box = this.host.getBoundingClientRect();
+    const video = this.video.getBoundingClientRect();
+    if (!box.width || !box.height || !video.width || !video.height) return;
+    const inset = [(video.top - box.top) / box.height, (box.right - video.right) / box.width,
+      (box.bottom - video.bottom) / box.height, (video.left - box.left) / box.width];
+    this.ui.style.inset = inset.map(value => Math.max(0, value * 100) + "%").join(" ");
   }
 
   showButton() {

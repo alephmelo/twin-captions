@@ -202,6 +202,44 @@ test("Netflix · click both caption lines above watch controls, look up a word a
   await lookup.getByText("cat", { exact: true }).waitFor();
 });
 
+test("Netflix · keep words aligned with a resized video when the watch surface changes", async t => {
+  const { page, menu } = await use(t, netflix);
+  await toggle(menu);
+  await click(menu, "Close panel");
+  await caption(menu, 0, texts.en[0]);
+  const view = page.locator(".watch-video--player-view");
+  await view.evaluate(el => {
+    el.style.cssText = "width:800px;height:450px;margin:0;left:45px;top:20px;isolation:isolate";
+  });
+  const checkPosition = async () => {
+    await page.waitForFunction(() => {
+      const rect = document.querySelector("video").getBoundingClientRect();
+      const rows = document.querySelector("twin-captions-player")?.shadowRoot.querySelector(".subtitles")?.getBoundingClientRect();
+      return rows && Math.abs(rows.bottom - (rect.bottom - rect.height * .13)) < 1 &&
+        Math.abs(rows.left + rows.right - rect.left - rect.right) < 1;
+    }, null, { timeout: 1800 });
+  };
+  await checkPosition();
+  await menu.getByText("cat", { exact: true }).click();
+  await menu.locator(".lookup").waitFor();
+  await view.evaluate(el => {
+    const watch = el.parentElement;
+    const replacement = watch.cloneNode(false);
+    replacement.id = "replacement";
+    watch.after(replacement);
+    watch.style.display = "none";
+    replacement.append(el, watch.querySelector('[data-uia="controls-standard"]'));
+    el.style.cssText = "margin:0;isolation:isolate";
+    el.querySelector("video").dispatchEvent(new Event("loadedmetadata"));
+  });
+  await page.locator("#replacement twin-captions-player").waitFor();
+  await checkPosition();
+  await click(menu, "Close word");
+  assert.equal(await page.locator(".watch-video[data-twin-captions]").count(), 1);
+  await menu.getByText("cat", { exact: true }).click();
+  await menu.locator(".lookup").waitFor();
+});
+
 test("Netflix · use the episode clock for both lines, seeks, timing changes and replay", async t => {
   const { page, menu } = await use(t, netflix);
   const video = page.locator("video");

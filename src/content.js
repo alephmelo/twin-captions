@@ -437,13 +437,18 @@ async function initialize() {
   function discover() {
     const key = movieKey();
     const video = key && findVideo();
-    if (session && (!video || session.key !== key || session.video !== video || !session.overlay.host.isConnected)) {
+    if (session && (!video || session.key !== key || session.video !== video || (youtube && !session.overlay.host.isConnected))) {
       session.dispose();
       session = null;
     }
     if (!video || !video.parentElement) return;
     if (!session) session = new Session(key, video, prefs);
-    else session.refresh();
+    else {
+      // Netflix can move the same video into a new watch surface. Keep
+      // imported tracks, manual timing and open word cards for this title.
+      if (!youtube) session.overlay.mount(getContainer(video));
+      session.refresh();
+    }
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
