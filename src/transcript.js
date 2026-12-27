@@ -1,5 +1,6 @@
 import { delay, movieKey, normalized } from "./common.js";
 import { seconds, timeline, MAX_BYTES } from "./cues.js";
+import { contextSignal as signal } from "./runtime.js";
 
 const expanded = 'ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]';
 const rows = "transcript-segment-view-model, ytd-transcript-segment-renderer";
@@ -88,7 +89,7 @@ async function requestPanel(selection, hl = document.documentElement.lang || "en
   const response = await fetch("/youtubei/v1/get_panel?prettyPrint=false", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ context: { client }, ...selection }),
-    redirect: "error", signal: AbortSignal.timeout(6000),
+    redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
   });
   if (!response.ok || Number(response.headers.get("content-length")) > MAX_BYTES) return [];
   return panelCues(await response.json());

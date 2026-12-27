@@ -1,5 +1,6 @@
 import { delay, language, movieKey, normalized } from "./common.js";
 import { MAX_BYTES, parseTrack } from "./cues.js";
+import { contextSignal as signal } from "./runtime.js";
 
 const cache = new Map(), pending = new Map();
 const player = () => document.getElementById("movie_player");
@@ -30,28 +31,37 @@ function capture(key, raw) {
 // never copy signed player URLs, headers, cookies or proof-of-origin values.
 export function observeYouTube() {
   const open = XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
-    const key = String(url).includes("/api/timedtext") && timedText(url);
+  function captionOpen(method, url, ...rest) {
+    const key = pending.size && String(url).includes("/api/timedtext") && timedText(url);
     if (key && pending.has(key)) this.addEventListener("load", () => {
       try {
         if (this.responseType === "json") capture(key, JSON.stringify(this.response));
         else if (this.responseType === "" || this.responseType === "text") capture(key, this.responseText);
         else if (this.responseType === "arraybuffer") capture(key, new TextDecoder().decode(this.response));
       } catch { /* Optional caption format. */ }
-    }, { once: true });
+    }, { once: true, signal });
     return Reflect.apply(open, this, [method, url, ...rest]);
-  };
+  }
   const fetch = window.fetch;
-  window.fetch = function (input, ...rest) {
+  function captionFetch(input, ...rest) {
     const result = Reflect.apply(fetch, this, [input, ...rest]);
+    if (!pending.size) return result;
     const address = input?.url || input;
     const key = String(address).includes("/api/timedtext") && timedText(address);
     if (key && pending.has(key)) result.then(async response => {
-      if (Number(response.headers.get("content-length")) <= MAX_BYTES) capture(key, await response.clone().text());
+      if (pending.has(key) && Number(response.headers.get("content-length")) <= MAX_BYTES) capture(key, await response.clone().text());
     }).catch(() => {});
     return result;
-  };
-  document.addEventListener("yt-navigate-start", () => cache.clear());
+  }
+  XMLHttpRequest.prototype.open = captionOpen;
+  window.fetch = captionFetch;
+  document.addEventListener("yt-navigate-start", () => cache.clear(), { signal });
+  signal.addEventListener("abort", () => {
+    cache.clear();
+    // Keep any wrappers the site installed after ours.
+    if (XMLHttpRequest.prototype.open === captionOpen) XMLHttpRequest.prototype.open = open;
+    if (window.fetch === captionFetch) window.fetch = fetch;
+  }, { once: true });
 }
 
 function option(pl, name) {

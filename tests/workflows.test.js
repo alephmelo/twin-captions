@@ -90,6 +90,27 @@ test("Netflix · disabling the extension gives the playing video and browser cap
   assert.equal(await menu.count(), 0);
 });
 
+test("Netflix · reloading mid-download cancels the subtitle request and leaves the next episode alone", async t => {
+  const browser = await use(t, netflix);
+  const { page, menu } = browser;
+  const track = "https://assets.nflxvideo.net/101/en";
+  const gate = Promise.withResolvers();
+  await page.route(track, async route => { await gate.promise; await route.fallback(); });
+  const started = page.waitForRequest(track);
+  await toggle(menu);
+  const request = await started;
+  try {
+    await changeExtension(browser, "reload");
+    await menu.waitFor({ state: "detached" });
+  } finally { gate.resolve(); }
+  assert.ok(!await request.response(), "The old player must cancel the pending download.");
+  assert.match(request.failure().errorText, /ABORTED/);
+  await page.evaluate(() => window.nextEpisode());
+  await page.locator(".player-timedtext").waitFor();
+  assert.equal(await menu.count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.playbackCalls), []);
+});
+
 // Sample the rendered frame through the middle of a row. Its layout box can
 // be wider than the visible background, especially with balanced text.
 async function pixelRow(page, y) {

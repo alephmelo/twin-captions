@@ -5,6 +5,7 @@ import { currentYouTube, getYouTubeState, observeYouTube, resolveYouTube, restor
   showYouTube, stopLoadingYouTube, youtubeLoad, youtubeTracks } from "./youtube.js";
 
 import { existingTranscript, forgetTranscript, transcriptTracks } from "./transcript.js";
+import { contextSignal as signal, disconnect } from "./runtime.js";
 
 const youtube = location.hostname === "www.youtube.com";
 if (youtube) observeYouTube();
@@ -23,11 +24,11 @@ function listTracks(key) {
   return tracks;
 }
 
-async function readHtml(track) {
+async function readHtml(track, current) {
   const mode = track.mode;
   try {
     if (mode === "disabled") track.mode = "hidden";
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 20 && current(); i++) {
       if (track.cues?.length) return htmlCues(track);
       await delay(80);
     }
@@ -66,7 +67,7 @@ async function pair(key, ids, rev) {
       try {
         const recent = yt && existingTranscript(key, t);
         if (recent) { result[i] = { cues: recent, mode: "transcript" }; continue; }
-        let cues = t.html ? await readHtml(t.html) : [];
+        let cues = t.html ? await readHtml(t.html, current) : [];
         if (!cues.length && current() && yt && t.native) {
           cues = await youtubeLoad(t, yt);
         } else if (!cues.length && !yt && t.urls) cues = await netflixLoad(t, key, current);
@@ -173,6 +174,11 @@ async function request({ cmd, key, ids, value, retry }) {
   return null;
 }
 
+function resetPlayer() {
+  cancel();
+  forgetTranscript();
+}
+
 document.addEventListener(EVENT, async e => {
   if (typeof e.detail !== "string" || e.detail.length > 2000) return;
   let id, data;
@@ -180,9 +186,15 @@ document.addEventListener(EVENT, async e => {
     const msg = JSON.parse(e.detail);
     id = msg.id;
     if (typeof id !== "string") return;
+    if (msg.cmd === "dispose") {
+      resetPlayer();
+      disconnect();
+      return;
+    }
     data = await request(msg);
   } catch { data = null; }
+  if (signal.aborted) return;
   document.dispatchEvent(new CustomEvent(RESULT, { detail: JSON.stringify({ id, data }) }));
-});
-document.addEventListener("yt-navigate-start", forgetTranscript);
-window.addEventListener("pagehide", () => { cancel(); forgetTranscript(); });
+}, { signal });
+document.addEventListener("yt-navigate-start", forgetTranscript, { signal });
+window.addEventListener("pagehide", resetPlayer, { signal });

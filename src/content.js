@@ -15,7 +15,12 @@ document.addEventListener(RESULT, e => {
   } catch { /* Ignore unrelated page events. */ }
 }, { signal: contextSignal });
 
+function postToPlayer(message) {
+  document.dispatchEvent(new CustomEvent(EVENT, { detail: JSON.stringify(message) }));
+}
+
 function player(cmd, key, props) {
+  if (contextSignal.aborted) return Promise.resolve(null);
   return new Promise(resolve => {
     const id = crypto.randomUUID();
     const timer = setTimeout(() => finish(null), cmd === "load" ? 42000 : 1600);
@@ -25,7 +30,7 @@ function player(cmd, key, props) {
       resolve(data);
     }
     waiting.set(id, finish);
-    document.dispatchEvent(new CustomEvent(EVENT, { detail: JSON.stringify({ cmd, key, id, ...props }) }));
+    postToPlayer({ cmd, key, id, ...props });
   });
 }
 
@@ -497,6 +502,7 @@ async function initialize() {
     clearInterval(discoveryTimer);
     session?.dispose();
     session = null;
+    postToPlayer({ cmd: "dispose", id: crypto.randomUUID() });
     for (const finish of waiting.values()) finish(null);
   }, { once: true });
 

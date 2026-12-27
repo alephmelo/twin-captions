@@ -1,5 +1,6 @@
 import { delay, language, movieKey, normalized } from "./common.js";
 import { MAX_BYTES, parseTrack } from "./cues.js";
+import { contextSignal as signal } from "./runtime.js";
 
 const profiles = /webvtt|dfxp|ttml|imsc|vtt|simplesdh/i;
 const loaded = new Map();
@@ -76,9 +77,9 @@ function remember(payload) {
 // input to Netflix are never changed. Prefetched episodes keep separate IDs.
 export function observeNetflix() {
   const parse = JSON.parse;
-  JSON.parse = function (raw, ...rest) {
+  function captionParse(raw, ...rest) {
     const obj = Reflect.apply(parse, this, [raw, ...rest]);
-    if (typeof raw === "string" && (raw.includes('"textTracks"') || raw.includes('"timedtexttracks"'))) {
+    if (!signal.aborted && typeof raw === "string" && (raw.includes('"textTracks"') || raw.includes('"timedtexttracks"'))) {
       try {
         for (const item of [obj, obj?.result, obj?.data, obj?.result?.manifest, obj?.manifest]) {
           if (Array.isArray(item)) item.slice(0, 10).forEach(remember);
@@ -87,7 +88,13 @@ export function observeNetflix() {
       } catch { /* Optional metadata must never interrupt the player. */ }
     }
     return obj;
-  };
+  }
+  JSON.parse = captionParse;
+  signal.addEventListener("abort", () => {
+    archives.clear();
+    loaded.clear();
+    if (JSON.parse === captionParse) JSON.parse = parse;
+  }, { once: true });
 }
 
 export function netflixPlayer() {
@@ -130,7 +137,7 @@ async function readFiles(urls, current) {
     if (!current()) return [];
     try {
       const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer",
-        redirect: "error", signal: AbortSignal.timeout(4000) });
+        redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]) });
       if (!response.ok || Number(response.headers.get("content-length")) > MAX_BYTES) continue;
       const body = await response.text();
       if (body.length > MAX_BYTES) continue;
