@@ -6,8 +6,10 @@ import { strict as assert } from "node:assert";
 
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const manifest = JSON.parse(await readFile("extension/manifest.json", "utf8"));
+assert.equal(manifest.version, JSON.parse(await readFile("package.json", "utf8")).version);
 assert.deepEqual(manifest.permissions, ["storage", "offscreen"]);
-assert(!manifest.host_permissions && !manifest.externally_connectable && !manifest.web_accessible_resources);
+assert(!manifest.host_permissions && !manifest.optional_host_permissions &&
+  !manifest.externally_connectable && !manifest.web_accessible_resources);
 for (const script of manifest.content_scripts) {
   assert.deepEqual(script.matches, ["https://www.youtube.com/*", "https://www.netflix.com/*"]);
 }

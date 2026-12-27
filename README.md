@@ -1,6 +1,6 @@
 # Twin Captions
 
-Pick two subtitle tracks for the same video on desktop YouTube or Netflix. Either line can use any language the player offers. Everything runs in Brave without a Twin Captions account or API key.
+Pick two subtitle tracks for the same video on desktop YouTube or Netflix. Either line can use any language the player offers. Optional offline packs translate words and captions into English in Brave, without a Twin Captions account or API key.
 
 ## Install in Brave
 
@@ -21,6 +21,21 @@ If Brave reports `Extension context invalidated` after an update, a tab may stil
 
 <img src="docs/player-menu.png" alt="The player controls with Japanese above English" width="320"> <img src="docs/settings.png" alt="Settings with live controls for text size, caption width, height and background" width="320">
 
+## Offline English
+
+1. Open **Offline** in the toolbar popup or player menu. You can download packs from the toolbar without playing a video.
+2. Search by language name or code and click **Download** next to the language you’re learning. Each pack translates from that language into English. Closing the menu leaves downloads running. The size shown is the space needed on disk.
+3. Click a subtitle word to see its English meaning and the translated sentence in the video. Japanese readings and dictionary entries still work without a translation pack.
+4. For a full translated line, select the source subtitle under **Languages**, then choose **English** under **On this device** for the other line. If you haven’t picked a second language and the video lacks an English track, Twin Captions can select offline English for you. An existing English track, your chosen language pair and **Off** are respected.
+
+<img src="docs/offline.png" alt="Offline tab showing installed Portuguese and Traditional Chinese packs" width="320"> <img src="docs/translation.png" alt="A Portuguese word with its English translation and example sentence" width="315">
+
+The 54 packs cover the released desktop models in the bundled catalog. Portuguese covers both Brazilian and European tracks. Simplified and Traditional Chinese use separate packs. English is the only offline translation target. The original YouTube and Netflix language choices still work in either direction.
+
+Generated English follows the source track’s timing, even when you swap lines. Adjust the original line to move both. The transcript translates rows as you scroll. Search matches the original text and English translations already loaded. A live caption can take a moment to translate. Translation needs a readable subtitle, transcript or imported file. It cannot transcribe audio.
+
+Use **Cancel** to stop a download, **Retry** after a failed transfer or **Remove** to free space. On removal, a generated line falls back to the video’s English track when available. Saved words remain on your device.
+
 ## Watch and study
 
 - **Languages** separates subtitles from automatically generated captions, closed captions and YouTube auto-translations. Search by a name or language code, such as `ja` or `pt-BR`. The file icon beside a row imports a subtitle file into that row. You can also drop the file onto the row in the player.
@@ -34,7 +49,7 @@ If Brave reports `Extension context invalidated` after an update, a tab may stil
 - **Interface font** changes the popup, player menu, transcript, word cards and saved words together. The default **Sans + serif** pairs Source Sans 3 controls with Source Serif 4 headings. Choose **Source Sans 3**, **Source Serif 4** or **System** to use one font throughout the interface.
 - **Subtitle font** controls the two caption lines independently of the interface. Choose Source Sans 3, Source Serif 4 or your system font. Japanese uses matching system fonts for the kana and kanji. **Bottom line tone** offers White, Soft white and Silver. The default is Soft white.
 - **Click a word** on either line or its Japanese reading to pause and inspect it, including in fullscreen. Closing the card resumes a video that was playing and leaves a paused video paused. Japanese segmentation, hiragana, romaji and English glosses work offline. Readings and definitions can be wrong, especially for names. Local pronunciation appears when the browser has a matching on-device voice.
-- **Translate** opens Google Translate with the selected word on the first line and its sentence on the second. It uses the other subtitle language as the target. Context comes from the current caption, so a sentence that continues into the next caption may be incomplete.
+- **Translate** is an optional Google Translate link for languages without an installed pack. It opens the word and sentence on separate lines using the other subtitle language as the target. With a pack, the card displays English directly. Context comes from the current caption, so a sentence that continues into the next caption may be incomplete. The highlighted meaning can cover several words or be wrong.
 - **Save word** keeps the word and its two example lines. In **Saved words**, add your own meaning in any language, filter, review flashcards or export the filtered words as a UTF-8 TSV. Review progress lasts for the current review session. Use **Again** to put a card at the end of the deck.
 
 <img src="docs/lookup.png" alt="Japanese and English captions, a local dictionary entry for cat and the quick size controls" width="660">
@@ -61,7 +76,9 @@ On macOS, Alt is the Option key. If a browser shortcut takes precedence, use the
 
 ## Privacy
 
-The manifest declares local storage and content scripts on `www.youtube.com` and `www.netflix.com` only. No analytics, cloud sync, extension account, browser history, cookie permission or Language Reactor service is used. Both typefaces are bundled locally. Video access still goes through the streaming service.
+The manifest declares local storage, an offscreen document for translation, and content scripts on `www.youtube.com` and `www.netflix.com` only. No analytics, cloud sync, extension account, browser history, cookie permission or Language Reactor service is used. Both typefaces and the translation engine are bundled locally. Video access still goes through the streaming service.
+
+**Download** and **Retry** fetch model data from [Mozilla’s public model archive](https://github.com/mozilla/translations) on Google Cloud Storage. The host can see the requested files and your IP address. Downloads omit credentials and referrers. Twin Captions verifies the files and stores them in the extension’s IndexedDB. Translation runs locally. No caption, word, filename or video URL is sent to the model host. Translation failures never send your text to a cloud translation service.
 
 Track selection can make the player request subtitle data. The extension also requests the subtitle or transcript choices supplied by YouTube or Netflix, including Netflix subtitle delivery hosts. It may read the original YouTube transcript to check whether the service silently returned it for a different language. It keeps recent track data in memory. A page may see text displayed on it. Imported files are parsed locally.
 
@@ -81,6 +98,6 @@ npm run test:live
 npm run package
 ```
 
-`npm test` exercises the unpacked extension in a disposable Brave profile. It uses a silent clip and controlled YouTube and Netflix pages, including caption requests, a transcript-language menu, delayed Netflix metadata and episode navigation. `npm run test:live` tests a public YouTube talk and an expanded Netflix trailer in fresh, signed-out profiles. It needs network access and player sessions offering the relevant languages. These checks can vary by region. Set `BROWSER_PATH` to choose another Chromium browser. Packaging uses `zip` and `unzip` and verifies an explicit list of extension files.
+`npm test` exercises the unpacked extension in a disposable Brave profile. It uses a silent clip and controlled YouTube and Netflix pages, including caption requests, a transcript-language menu, delayed Netflix metadata and episode navigation. `npm run test:live` also downloads German and Japanese packs into temporary profiles, checks offline playback, and tests a public YouTube talk and an expanded Netflix trailer. It needs network access and signed-out player sessions offering the relevant languages. These checks can vary by region. Set `BROWSER_PATH` to choose another Chromium browser. Packaging uses `zip` and `unzip` and verifies an explicit list of extension files.
 
 The ignored build outputs are `extension/` and `dist/twin-captions.zip`. The Japanese dictionary is built locally from pinned packages. Attribution and license files are in `extension/notices/`. See the [implementation and verification notes](docs/engineering.md) for what was inspected and tested.
