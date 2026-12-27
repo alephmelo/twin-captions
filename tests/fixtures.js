@@ -3,6 +3,30 @@ import { readFile } from "node:fs/promises";
 export const youtube = "https://www.youtube.com/watch?v=fixture";
 export const netflix = "https://www.netflix.com/watch/101";
 
+// One German subtitle spans two English ones, then the split goes the other
+// way. Include a sound effect with no counterpart and a real pause in speech.
+export function stationTracks() {
+  const video = document.querySelector("video");
+  function add(label, lang, rows) {
+    const track = video.addTextTrack("subtitles", label, lang);
+    track.mode = lang === "de" ? "showing" : "hidden";
+    for (const row of rows) track.addCue(new VTTCue(...row));
+  }
+  add("German", "de", [
+    [0, 2.85, "Die Fahrkarten! Wo ist der Zug?"],
+    [2.96, 4.34, "Gleis drei."],
+    [4.42, 5.95, "Beeil dich!"],
+    [7.05, 8.6, "Zu spät."],
+  ]);
+  add("English", "en", [
+    [.08, 1.21, "The tickets!"],
+    [1.32, 2.68, "Where is the train?"],
+    [2.8, 5.81, "Platform three. Hurry!"],
+    [6.1, 6.55, "[whistle]"],
+    [7.14, 8.64, "Too late."],
+  ]);
+}
+
 export const texts = {
   ja: ["猫は魚を食べる。", "静かな朝です。", "東京へ行きます。"],
   en: ["The cat eats fish.", "It's a quiet morning.", "I'm going to Tokyo."],

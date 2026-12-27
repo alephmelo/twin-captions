@@ -70,6 +70,7 @@ export class Panel {
     const changed = this.key !== state.key;
     if (changed) {
       this.key = state.key;
+      this.timingOpen = null;
       this.selector = -1;
       this.tab = "Languages";
     }
@@ -202,6 +203,8 @@ export class Panel {
     body.append(pair);
     const status = el("div", "status");
     status.setAttribute("role", "status");
+    const adjustments = el("div", "timing");
+    adjustments.hidden = true;
     if (loading) status.append(el("span", "loader"), this.state.waitingForVideo ? "Waiting for the video…" : "Loading subtitles…");
     else if (error || !tracks.length || lines.some(l => l.mode === "live" && !l.hasLive)) {
       const suggestion = tracks.length ? "No player text yet. Check CC or import a file." : "No tracks found. Import SRT or VTT files.";
@@ -209,16 +212,21 @@ export class Panel {
       status.append(btn("Retry", null, () => this.send("retry"), "flat"));
     } else if (!prefs.on) status.append(el("span", "", "Turn on Twin Captions or choose a language to start."));
     else {
+      adjustments.hidden = !(this.timingOpen ?? lines.some(l => l.offset));
       const timing = btn("Adjust timing", "clock", () => {
         adjustments.hidden = !adjustments.hidden;
+        this.timingOpen = !adjustments.hidden;
         timing.setAttribute("aria-expanded", String(!adjustments.hidden));
       }, "flat", true);
-      timing.setAttribute("aria-expanded", "false");
+      timing.setAttribute("aria-expanded", String(!adjustments.hidden));
       const count = tracks.filter(t => t.kind !== "auto" && t.kind !== "file").length;
       status.append(timing, el("span", "", count + (count === 1 ? " subtitle track" : " subtitle tracks")));
     }
-    const adjustments = el("div", "timing");
-    adjustments.hidden = !lines.some(l => l.offset);
+    if (this.state.canMatch) {
+      adjustments.append(lines[0].offset === lines[1].offset
+        ? this.settingToggle("Match bottom line to top", "matchTiming")
+        : el("div", "pref-row", "Different offsets use original timing."));
+    }
     for (const [i, line] of lines.entries()) {
       if (!line.id || line.mode === "live") continue;
       const fields = el("div", "stepper");

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { launch, choose, showsFont } from "./browser.js";
-import { simulate, youtube, netflix, texts, vtt } from "./fixtures.js";
+import { simulate, youtube, netflix, stationTracks, texts, vtt } from "./fixtures.js";
 
 const toggle = (menu, name = "Enable Twin Captions") => menu.getByRole("switch", { name }).click();
 const click = (node, name) => node.getByRole("button", { name, exact: true }).click();
@@ -300,6 +300,72 @@ test("Netflix · use the episode clock for both lines, seeks, timing changes and
     return time;
   }, texts.en[1]);
   assert.ok(onset >= 6 && onset < 6.18, "Render the next cue from the video clock between session updates.");
+});
+
+test("Netflix · match split translations in the player, lookup and transcript in either order", async t => {
+  const { page, menu, open } = await use(t, netflix, stationTracks);
+  const seek = time => page.locator("video").evaluate((v, time) => { v.currentTime = time; }, time);
+  const captions = menu.locator(".caption");
+  const both = "The tickets! Where is the train?";
+  await seek(.55);
+  await toggle(menu);
+  await caption(menu, 0, "Fahrkarten");
+  assert.equal(await captions.last().innerText(), both);
+  await click(menu, "Transcript");
+  const search = menu.getByRole("searchbox", { name: "Search the transcript" });
+  for (const term of ["tickets", "train"]) {
+    await search.fill(term);
+    const row = menu.locator(".cue-row");
+    assert.equal(await row.count(), 1);
+    assert.equal(await row.locator("small").innerText(), both);
+    assert.equal(await row.locator("time").innerText(), "0:00");
+  }
+  await click(menu, "Close panel");
+  for (const [word, sentence] of [["tickets", "The tickets!"], ["train", "Where is the train?"]]) {
+    await captions.last().getByText(word, { exact: true }).click();
+    const href = await menu.getByRole("link", { name: "Translate" }).getAttribute("href");
+    assert.equal(new URL(href).searchParams.get("text"), word + "\n" + sentence);
+    await click(menu, "Close word");
+  }
+  await seek(3.2);
+  await caption(menu, 0, "Gleis");
+  assert.equal(await captions.last().innerText(), "Platform three. Hurry!");
+  await seek(5.9);
+  await caption(menu, 0, "Beeil");
+  assert.equal(await captions.last().innerText(), "Platform three. Hurry!");
+  await seek(6.3);
+  await caption(menu, 1, "whistle");
+  assert.equal(await captions.first().textContent(), "");
+  await seek(6.8);
+  await captions.last().waitFor({ state: "hidden" });
+  await seek(2.83);
+  await caption(menu, 0, "Fahrkarten");
+  assert.equal(await captions.last().innerText(), both);
+  await open();
+  await click(menu, "Languages");
+  await click(menu, "Swap languages");
+  await caption(menu, 0, "Platform");
+  assert.equal(await captions.last().innerText(), "Gleis drei. Beeil dich!");
+  await seek(.55);
+  await caption(menu, 0, "tickets");
+  assert.equal(await captions.last().innerText(), "Die Fahrkarten! Wo ist der Zug?");
+});
+
+test("Netflix · use independent timings on request or when the two offsets differ", async t => {
+  const { page, menu } = await use(t, netflix, stationTracks);
+  await page.locator("video").evaluate(v => { v.currentTime = .55; });
+  await toggle(menu);
+  await caption(menu, 0, "Fahrkarten");
+  await click(menu, "Adjust timing");
+  await toggle(menu, "Match bottom line to top");
+  const bottom = menu.locator(".caption").last();
+  assert.equal(await bottom.innerText(), "The tickets!");
+  await toggle(menu, "Match bottom line to top");
+  await caption(menu, 1, "train");
+  await click(menu, "Bottom line later");
+  assert.equal(await bottom.innerText(), "The tickets!");
+  await click(menu, "+0.25 s");
+  await caption(menu, 1, "train");
 });
 
 test("Netflix · keep each paused line clickable without rewinding the player", async t => {

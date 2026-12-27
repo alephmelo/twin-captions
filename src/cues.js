@@ -66,6 +66,34 @@ export function active(cues, time) {
   return found;
 }
 
+// Netflix often splits a sentence in just one language. Pair cues when the
+// midpoint of the shorter one falls inside the longer one, in either order.
+// This ignores small overlaps with the previous or next line. Keep each
+// bottom cue only once, even when it spans several consecutive top cues.
+export function matchTiming(top, bottom) {
+  const spans = new Map();
+  function match(a, b) {
+    const span = spans.get(b);
+    if (!span) spans.set(b, { start: a.start, end: a.end, text: b.text });
+    else {
+      span.start = Math.min(span.start, a.start);
+      span.end = Math.max(span.end, a.end);
+    }
+  }
+  for (const b of bottom) {
+    for (const a of active(top, (b.start + b.end) / 2)) {
+      if (b.end - b.start <= a.end - a.start) match(a, b);
+    }
+  }
+  for (const a of top) {
+    for (const b of active(bottom, (a.start + a.end) / 2)) {
+      if (a.end - a.start < b.end - b.start) match(a, b);
+    }
+  }
+  // Keep sounds and dialogue with no counterpart on their original clock.
+  return indexCues(bottom.map(b => spans.get(b) || b).sort((a, b) => a.start - b.start));
+}
+
 export function timeLabel(t) {
   const n = Math.floor(Math.max(0, t));
   return [Math.floor(n / 3600) || null, Math.floor(n / 60) % 60, n % 60]

@@ -1,5 +1,5 @@
 import { EVENT, RESULT, movieKey, findVideo, defaults, autoPair, choice, clamp, sizeRange } from "./common.js";
-import { parseTrack, timeline, indexCues, cursor, active, subtitleText } from "./cues.js";
+import { parseTrack, timeline, indexCues, cursor, active, matchTiming, subtitleText } from "./cues.js";
 import { Overlay } from "./overlay.js";
 import { fileLanguage } from "./file.js";
 
@@ -108,7 +108,7 @@ class Session {
       key: this.key, tracks: this.tracks, prefs: this.prefs, version: this.version,
       lines: this.lines.map(({ id, mode, offset, source, hasLive }) => ({ id, mode, offset, source, hasLive })),
       error: this.error, loading: this.loading, waitingForVideo: this.waitingForVideo, speed: this.video.playbackRate,
-      loop: this.loop >= 0, index: this.index, hasCues: !!this.anchor(),
+      loop: this.loop >= 0, index: this.index, hasCues: !!this.anchor(), canMatch: !!this.lines[1].matched,
     };
   }
 
@@ -189,6 +189,10 @@ class Session {
       l.cues = indexCues(timeline(Array.isArray(source?.cues) ? source.cues : []));
       l.mode = l.cues.length ? source.mode : source?.mode === "live" ? "live" : "missing";
       l.source = source?.source;
+    }
+    if (!youtube && this.lines.every((l, i) => l.mode === "timed" && this.track(i)?.kind !== "forced")) {
+      const [top, bottom] = this.lines;
+      bottom.matched = matchTiming(top.cues, bottom.cues);
     }
     const missing = this.lines.some(l => l.mode === "missing");
     if (missing) this.error = "A track didn’t load. Try CC or import a file.";
@@ -274,6 +278,12 @@ class Session {
     return true;
   }
 
+  timedText(line, time, transcript = false) {
+    const match = line.matched && this.prefs.matchTiming && this.lines[0].offset === line.offset;
+    const cues = active(match ? line.matched : line.cues, time - line.offset);
+    return cues.map(c => c.text).join(match || transcript ? " " : "\n");
+  }
+
   transcript() {
     const anchor = this.anchor();
     if (!anchor) return [];
@@ -281,7 +291,7 @@ class Session {
     return anchor.cues.map(c => {
       const time = Math.max(0, c.start + anchor.offset);
       const mid = time + (c.end - c.start) * .5;
-      const other = active(secondary.cues, mid - secondary.offset).map(r => r.text).join(" ");
+      const other = this.timedText(secondary, mid, true);
       return { time, text: c.text, other };
     });
   }
@@ -407,7 +417,7 @@ class Session {
     this.lastTime = time;
     let liveMissing = false;
     for (const [i, l] of this.lines.entries()) {
-      const content = l.mode === "live" ? liveText(overlay.container) : active(l.cues, time - l.offset).map(c => c.text).join("\n");
+      const content = l.mode === "live" ? liveText(overlay.container) : this.timedText(l, time);
       if (l.mode === "live" && content && !l.hasLive) { l.hasLive = true; this.notify(); }
       if (l.mode === "live" && !l.hasLive) liveMissing = true;
       this.visible[i] = content;
