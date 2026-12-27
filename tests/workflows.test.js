@@ -82,6 +82,24 @@ test("YouTube · wrapped caption backgrounds follow the words without blocking t
   await menu.locator(".lookup").getByText("Zug", { exact: true }).waitFor();
 });
 
+test("Transcript · highlight the current line without a bright stripe at its edge", async t => {
+  const { page, menu } = await use(t, netflix);
+  await choose(menu, "bottom", "German");
+  await caption(menu, 0, "fish");
+  await click(menu, "Transcript");
+  for (const word of ["fish", "quiet"]) {
+    const current = menu.locator('.cue-row[aria-current="time"]').filter({ hasText: word });
+    await current.waitFor();
+    assert.equal(await menu.locator('.cue-row[aria-current]').count(), 1);
+    const row = await current.boundingBox();
+    const pixels = await pixelRow(page, row.y + row.height / 2);
+    const left = Math.round(row.x);
+    assert.notEqual(pixels[left - 3], pixels[left + 6], "Keep the current row subtly highlighted.");
+    assert.equal(pixels[left + 1], pixels[left + 6], "The selected row must have a uniform left edge.");
+    if (word === "fish") await page.locator("video").evaluate(v => { v.currentTime = 3.2; });
+  }
+});
+
 test("YouTube · local Japanese readings, word lookup, saving, export and deletion", async t => {
   const { page, context, menu, url, requests } = await use(t, youtube);
   assert.equal(requests.some(r => r.pathname.includes("timedtext")), false);

@@ -409,7 +409,9 @@ export class Panel {
     const current = this.list.querySelector('[data-index="' + this.state.index + '"]');
     if (!force && current === old) return;
     old?.classList.remove("current");
+    old?.removeAttribute("aria-current");
     current?.classList.add("current");
+    current?.setAttribute("aria-current", "time");
     if (current && !this.list.matches(":hover")) {
       this.list.scrollTop = current.offsetTop - (this.list.clientHeight - current.clientHeight) / 2;
     }
