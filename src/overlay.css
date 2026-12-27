@@ -30,8 +30,26 @@
 .subtitles[data-tone="white"] { --tone: #fff }
 .subtitles[data-tone="silver"] { --tone: #c2c2c2 }
 .caption {
-  padding: .105em .41em .14em; border-radius: .2em; background: rgba(0, 0, 0, var(--shade));
-  max-width: 100%; pointer-events: auto; overflow-wrap: anywhere; white-space: pre-line; text-wrap: balance; cursor: text;
+  --side: .41em; --backdrop: rgb(0 0 0 / var(--shade));
+  position: relative; isolation: isolate; anchor-scope: --caption-text;
+  padding: .105em var(--side) .14em; max-width: 100%;
+  overflow-wrap: anywhere; white-space: pre-line; text-wrap: balance; cursor: text;
+}
+/* Balanced lines can occupy much less space than the wrapping box. Use the
+   inline text bounds for the background and leave the video beside it clickable. */
+.caption-text { anchor-name: --caption-text; pointer-events: auto }
+.caption::after {
+  content: ""; position: absolute; inset: 0; margin-inline: auto; z-index: -1;
+  width: min(100%, calc(anchor-size(--caption-text width) + 2 * var(--side)));
+  background: var(--backdrop); border-radius: .2em; pointer-events: auto;
+}
+@supports not (width: anchor-size(--caption-text width)) {
+  .caption { padding-inline: 0 }
+  .caption::after { content: none }
+  .caption-text {
+    background: var(--backdrop); padding-inline: var(--side); border-radius: .2em;
+    -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  }
 }
 .caption:empty { display: none }
 .caption:nth-child(2) { color: var(--tone); font-size: .86em; font-weight: 450 }

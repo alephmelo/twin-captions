@@ -13,22 +13,22 @@ function split(text, lang) {
 }
 
 function renderTokens(tokens, reading) {
-  const frag = document.createDocumentFragment();
+  const text = el("span", "caption-text");
   let offset = 0;
   for (const token of tokens) {
     const { word, roman } = token;
     const start = offset;
     offset += word.length;
-    if (!/[\p{L}\p{N}]/u.test(word)) { frag.append(word); continue; }
+    if (!/[\p{L}\p{N}]/u.test(word)) { text.append(word); continue; }
     let annotation = "";
     if (reading === "roman") annotation = roman;
     if (reading === "kana" && /\p{Script=Han}/u.test(word)) annotation = token.reading;
     const node = el(annotation ? "ruby" : "span", "word", word);
     node.token = { ...token, start };
     if (annotation) node.append(el("rt", "", annotation));
-    frag.append(node);
+    text.append(node);
   }
-  return frag;
+  return text;
 }
 
 // Keep the word's position in the original subtitle, without ruby readings.

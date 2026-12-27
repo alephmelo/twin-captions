@@ -21,6 +21,67 @@ async function use(t, url, custom) {
   return b;
 }
 
+// Sample the rendered frame through the middle of a row. Its layout box can
+// be wider than the visible background, especially with balanced text.
+async function pixelRow(page, y) {
+  const clip = { x: 0, y: Math.floor(y), width: page.viewportSize().width, height: 1 };
+  const png = await page.screenshot({ clip, scale: "css" });
+  return page.evaluate(async bytes => {
+    const image = await createImageBitmap(new Blob([Uint8Array.from(bytes)], { type: "image/png" }));
+    const ctx = new OffscreenCanvas(image.width, 1).getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    return [...new Uint32Array(ctx.getImageData(0, 0, image.width, 1).data.buffer)];
+  }, [...png]);
+}
+
+test("YouTube · wrapped caption backgrounds follow the words without blocking the video margins", async t => {
+  const { page, menu } = await use(t, youtube, function longCaptions() {
+    const video = document.querySelector("video");
+    const de = video.addTextTrack("subtitles", "German", "de");
+    de.mode = "showing";
+    de.addCue(new VTTCue(0, 5, "Als wir den Bahnhof verlassen haben, war der letzte Zug in die Stadt schon abgefahren."));
+    const en = video.addTextTrack("subtitles", "English", "en");
+    en.mode = "hidden";
+    en.addCue(new VTTCue(0, 5, "By the time we left the station, the last train to town was gone."));
+  });
+  await toggle(menu);
+  await caption(menu, 0, "Bahnhof");
+  await click(menu, "Settings");
+  await menu.getByLabel("Subtitle font").selectOption("serif");
+  await click(menu, "Close panel");
+  const top = menu.locator(".caption").first();
+  assert.ok(await showsFont(top, "TC Source Serif 4"));
+  const video = await page.locator("video").boundingBox();
+  const checkFit = async () => {
+    const { left, right, y, em, lines } = await top.evaluate(node => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rect = range.getBoundingClientRect();
+      const box = node.getBoundingClientRect(), style = getComputedStyle(node);
+      return { left: rect.left, right: rect.right, y: box.top + box.height / 2,
+        em: parseFloat(style.fontSize), lines: Math.round(rect.height / parseFloat(style.lineHeight)) };
+    });
+    assert.equal(lines, 2);
+    const pixels = await pixelRow(page, y);
+    const videoColor = pixels[video.x + 8];
+    for (const [edge, direction] of [[left, -1], [right, 1]]) {
+      assert.equal(pixels[Math.round(edge + direction * em)], videoColor, "The video must show beside the words.");
+      assert.notEqual(pixels[Math.round(edge + direction * em * .2)], videoColor, "Retain a little padding.");
+    }
+    return { x: left - em, y };
+  };
+  const gap = await checkFit();
+  await page.locator("#movie_player").evaluate(player => {
+    player.addEventListener("click", () => { player.dataset.clicked = "yes"; });
+  });
+  await page.mouse.click(gap.x, gap.y);
+  assert.equal(await page.locator("#movie_player").getAttribute("data-clicked"), "yes");
+  await page.keyboard.press("Alt+Equal");
+  await checkFit();
+  await top.getByText("Zug", { exact: true }).click();
+  await menu.locator(".lookup").getByText("Zug", { exact: true }).waitFor();
+});
+
 test("YouTube · local Japanese readings, word lookup, saving, export and deletion", async t => {
   const { page, context, menu, url, requests } = await use(t, youtube);
   assert.equal(requests.some(r => r.pathname.includes("timedtext")), false);
