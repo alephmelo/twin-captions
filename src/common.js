@@ -48,7 +48,7 @@ export function matchChoice(tracks, pref) {
 
 export const defaults = {
   on: false, pair: [null, null], single: false,
-  size: 100, bottom: 13, background: 78, accent: "mint", reading: "kana",
+  size: 100, bottom: 13, background: 75, tone: "soft", typeface: "geist", reading: "kana",
   pause: false, hover: false, controls: true, reveal: "always",
 };
 

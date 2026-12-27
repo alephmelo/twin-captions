@@ -44,3 +44,14 @@ export async function choose(menu, which, search, { auto = false, first = false 
   else if (auto) await results.last().click();
   else await results.filter({ hasText: search }).first().click();
 }
+
+// A CSS font-family string alone also matches when the page blocks the font.
+export async function showsFont(locator, family = "TC Geist") {
+  return locator.evaluate(async (node, family) => {
+    const style = getComputedStyle(node);
+    const first = style.fontFamily.split(",")[0].replace(/['"]/g, "");
+    if (first !== family) return false;
+    const faces = await document.fonts.load(style.fontWeight + ' ' + style.fontSize + ' "' + family + '"', "Português");
+    return faces.length > 0 && faces.every(face => face.status === "loaded");
+  }, family);
+}

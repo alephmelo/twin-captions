@@ -347,9 +347,16 @@ class Session {
   }
 }
 
+// Old installs used colored accents. Preserve white and give every other
+// previous color the same neutral second line as a new installation.
+function preferences(saved = {}) {
+  const { accent, ...current } = saved;
+  return { ...defaults, tone: accent === "white" ? "white" : defaults.tone, ...current };
+}
+
 async function initialize() {
   let session;
-  let prefs = { ...defaults, ...(await chrome.storage.local.get("prefs")).prefs };
+  let prefs = preferences((await chrome.storage.local.get("prefs")).prefs);
   function discover() {
     const key = movieKey();
     const video = key && findVideo();
@@ -364,7 +371,7 @@ async function initialize() {
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !changes.prefs) return;
-    prefs = { ...defaults, ...changes.prefs.newValue };
+    prefs = preferences(changes.prefs.newValue);
     session?.prefsChanged(prefs, true);
   });
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {

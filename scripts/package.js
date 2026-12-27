@@ -14,13 +14,13 @@ for (const script of manifest.content_scripts) {
 // An explicit file list keeps test output and any browser-generated metadata
 // out of the installation package, even after loading it unpacked in Brave.
 const files = [
-  "manifest.json", "native.css", "player.js", "content.js", "worker.js", "popup.html", "popup.js",
+  "manifest.json", "fonts.css", "native.css", "player.js", "content.js", "worker.js", "popup.html", "popup.js",
   "library.html", "library.js", "library.css", ...Object.values(manifest.icons),
   ...["base", "cc", "check", "tid", "tid_map", "tid_pos", "unk", "unk_char", "unk_compat",
     "unk_invoke", "unk_map", "unk_pos"].map(name => "data/" + name + ".dat.gz"),
   "data/ja.json.gz",
   ...["README.txt", "dictionary-license.txt", "japanese-license.txt", "doublearray.txt", "ipadic.md",
-    "ja.md", "ja-en.md", "kuromoji.txt", "wanakana.txt"].map(name => "notices/" + name),
+    "ja.md", "ja-en.md", "kuromoji.txt", "wanakana.txt", "geist.txt", "source-serif-4.txt"].map(name => "notices/" + name),
 ].sort();
 for (const file of files) {
   const local = "extension/" + file;

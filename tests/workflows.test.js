@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { launch, choose } from "./browser.js";
+import { launch, choose, showsFont } from "./browser.js";
 import { simulate, youtube, netflix, texts, vtt } from "./fixtures.js";
 
 const toggle = (menu, name = "Enable Twin Captions") => menu.getByRole("switch", { name }).click();
@@ -51,6 +51,7 @@ test("YouTube · local Japanese readings, word lookup, saving, export and deleti
   const library = await opened;
   await library.waitForURL(url + "library.html");
   await library.getByRole("heading", { name: "猫" }).waitFor();
+  assert.ok(await showsFont(library.locator("h1")));
   assert.match(await library.locator("article").innerText(), /The cat eats fish/);
   await library.getByRole("searchbox").fill("unknown");
   assert.equal(await library.locator("article").count(), 0);
@@ -576,4 +577,42 @@ test("YouTube · an automatic caption track can be the source for either or both
   assert.equal(requests.filter(r => r.searchParams.get("kind") === "asr").length, 4);
   await toggle(menu);
   assert.equal(await page.evaluate(() => document.getElementById("movie_player").getOption("captions", "track").languageCode), undefined);
+});
+
+test("Appearance · older color settings become grayscale and both local fonts survive reloads", async t => {
+  const b = await launch();
+  const { page, context, menu, open, popup } = b;
+  t.after(async () => { await context.close(); assert.deepEqual(b.errors, []); });
+  await popup.evaluate(() => chrome.storage.local.set({ prefs: { on: true, accent: "mint", size: 110 } }));
+  const requests = await simulate(b, youtube);
+  const bottom = menu.locator(".caption").nth(1);
+  const brightness = () => bottom.evaluate(node => getComputedStyle(node).color.match(/\d+/g).map(Number));
+  await caption(menu, 1, texts.en[0]);
+  assert.ok(await showsFont(bottom));
+  assert.equal(await page.locator("video").evaluate(v => getComputedStyle(v).filter), "none");
+  const [r, g, blue] = await brightness();
+  assert.ok(r === g && r === blue && r >= 200 && r < 255, "Use a neutral, readable second line.");
+  await open();
+  assert.ok(await showsFont(menu.locator("h1")));
+  await click(menu, "Settings");
+  assert.equal(await menu.getByLabel("Text size").inputValue(), "110");
+  assert.equal(await menu.getByLabel("Bottom line tone").inputValue(), "soft");
+  await menu.getByLabel("Subtitle font").selectOption("serif");
+  await menu.getByLabel("Bottom line tone").selectOption("silver");
+  assert.ok(await showsFont(bottom, "TC Source Serif 4"));
+  assert.ok((await brightness()).every(value => value < r));
+  await page.reload();
+  await caption(menu, 1, texts.en[0]);
+  assert.ok(await showsFont(bottom, "TC Source Serif 4"));
+  await page.bringToFront();
+  await popup.reload();
+  await click(popup, "Settings");
+  assert.ok(await showsFont(popup.locator("h1")));
+  assert.equal(await popup.getByLabel("Bottom line tone").inputValue(), "silver");
+  assert.equal(await popup.getByLabel("Subtitle font").inputValue(), "serif");
+  await popup.getByLabel("Bottom line tone").selectOption("white");
+  assert.deepEqual(await brightness(), [255, 255, 255]);
+  await popup.getByLabel("Subtitle font").selectOption("geist");
+  assert.ok(await showsFont(bottom));
+  assert.ok(requests.every(r => r.hostname === "www.youtube.com" && !r.pathname.includes("font")));
 });

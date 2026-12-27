@@ -11,6 +11,17 @@ for (const dir of ["", "icons", "data", "notices"]) await mkdir(dest + dir, { re
 for (const file of ["manifest.json", "native.css", "popup.html", "library.html", "library.css"]) {
   await copyFile("src/" + file, dest + file);
 }
+// Bundle the font subsets into a single local stylesheet. Register them at
+// document level so the player's shadow root and both extension pages see them.
+const { outputFiles } = await build({
+  entryPoints: ["src/fonts.css"], bundle: true, write: false, minify: true,
+  loader: { ".woff2": "dataurl" }, target: "chrome119",
+});
+const fonts = outputFiles[0].text
+  .replaceAll("Geist Variable", "TC Geist")
+  .replaceAll("Source Serif 4 Variable", "TC Source Serif 4");
+await writeFile(dest + "fonts.css", fonts);
+
 const svg = await readFile("src/icon.svg");
 for (const width of [16, 32, 48, 128]) {
   const image = new Resvg(svg, { fitTo: { mode: "width", value: width } }).render();
@@ -50,6 +61,8 @@ if (built.mtimeMs < Math.max((await stat("package-lock.json")).mtimeMs, (await s
 }
 await cp(deps + "kuromoji/dict", dest + "data", { recursive: true, force: true });
 const notices = {
+  "@fontsource-variable/geist/LICENSE": "geist.txt",
+  "@fontsource-variable/source-serif-4/LICENSE": "source-serif-4.txt",
   "kuromoji/LICENSE-2.0.txt": "kuromoji.txt",
   "kuromoji/NOTICE.md": "ipadic.md",
   "doublearray/LICENSE.txt": "doublearray.txt",
@@ -60,5 +73,6 @@ const notices = {
   "@langle/ja-en/LICENSE": "dictionary-license.txt",
 };
 for (const [source, name] of Object.entries(notices)) await copyFile(deps + source, dest + "notices/" + name);
-await writeFile(dest + "notices/README.txt", "Japanese morphology uses kuromoji.js and IPADIC. Romanization uses WanaKana.\n" +
+await writeFile(dest + "notices/README.txt", "Geist and Source Serif 4 are bundled via Fontsource under the SIL Open Font License. See geist.txt and source-serif-4.txt.\n" +
+  "Japanese morphology uses kuromoji.js and IPADIC. Romanization uses WanaKana.\n" +
   "The adapted Japanese dictionary in data/ja.json.gz combines headwords, first readings, alternate spellings and up to two abbreviated English glosses from @langle/ja and @langle/ja-en. The dictionary is shared under CC BY-SA 4.0. See ja.md and ja-en.md for full credits, sources and links.\n");

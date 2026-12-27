@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { launch, choose } from "./browser.js";
+import { launch, choose, showsFont } from "./browser.js";
 
 // Opt in with npm run test:live. A real YouTube watch page in a throwaway
 // profile. No routing, test subtitles, signed-in account or personal browser data.
@@ -101,6 +101,7 @@ test("Live Brave · Japanese and another supplied language on YouTube, swap and 
   await settle();
   await first.filter({ hasText: /[a-z]{3}/i }).waitFor();
   await second.filter({ hasText: /[a-z]{3}/i }).waitFor();
+  assert.ok(await showsFont(first), "YouTube should render the packaged font.");
   assert.equal(await first.getAttribute("lang"), "pt-BR");
   assert.equal(await second.getAttribute("lang"), "pt-PT");
   await panel.getByRole("button", { name: "Transcript" }).click();

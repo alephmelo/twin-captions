@@ -9,7 +9,9 @@ Pick two subtitle tracks for the same video on desktop YouTube or Netflix. Eithe
 3. Refresh any existing YouTube or Netflix tabs. On a video, press **Option+C** on a Mac or **Alt+C** elsewhere, or click the Twin Captions icon in the toolbar.
 4. Switch on **Twin Captions**. Click the top and bottom rows to search by language name or code. The middle button swaps them. Choose **Off** on the bottom row for one line.
 
-The extension starts off. It remembers your choices locally and tries to reuse the pair on the next title. To update after rebuilding the same folder, click **Reload** on its Brave extensions card and refresh the video.
+The extension starts off. It remembers your choices locally and tries to reuse the pair on the next title.
+
+**Updating an existing install** — Click **Reload** on the Twin Captions card in `brave://extensions` and refresh the video. The grayscale theme replaces the previous colors automatically. Your saved words and language choices stay in place.
 
 **Try it on YouTube.** Open [Angela Duckworth’s talk](https://www.youtube.com/watch?v=H14bBuluwB8&t=47s). Select Japanese and English, then replace English with Arabic. Try swapping the pair and jumping to a different line in **Transcript**. What YouTube serves can vary by session.
 
@@ -22,11 +24,12 @@ The extension starts off. It remembers your choices locally and tries to reuse t
 - **Languages** separates subtitles from automatically generated captions, closed captions and YouTube auto-translations. Search by a name or language code, such as `ja` or `pt-BR`. The file icon beside a row imports a subtitle file into that row. You can also drop the file onto the row in the player.
 - **Adjust timing** shifts either line in quarter-second steps. Tap the number to reset. Positive values display the line later. Timing adjustments and imported subtitles belong to the current title.
 - **Transcript** searches both languages. Select a line to play from there. Replay, loop, change speed or enable **Pause after each line**. Timing follows the first line with timestamped text.
-- **Settings** changes size, height, background, bottom-line color and Japanese readings. For listening practice, show the second line only on pause or on request. **Pause over subtitles** pauses when the pointer enters a caption.
+- **Settings** lets you change subtitle size, height, background opacity and Japanese readings. For listening practice, show the second line only on pause or on request. **Pause over subtitles** pauses when the pointer enters a caption.
+- **Subtitle font** switches between Geist and Source Serif 4. Japanese uses matching system fonts for the kana and kanji. **Bottom line tone** offers White, Soft white and Silver. The default is Soft white.
 - **Click a word** to pause and inspect it. Japanese segmentation, hiragana, romaji and English glosses work offline. Readings and definitions can be wrong, especially for names. Local pronunciation appears when the browser has a matching on-device voice.
 - **Save word** keeps the word and its two example lines. In **Saved words**, add your own meaning in any language, filter, review flashcards or export the filtered words as a UTF-8 TSV. Review progress lasts for the current review session. Use **Again** to put a card at the end of the deck.
 
-<img src="docs/lookup.png" alt="Japanese and English captions with a local dictionary entry for cat" width="550">
+<img src="docs/lookup.png" alt="Japanese and English captions with a local dictionary entry for cat" width="660">
 
 | Shortcut | Action |
 | --- | --- |
@@ -48,7 +51,7 @@ On macOS, Alt is the Option key. If a browser shortcut takes precedence, use the
 
 ## Privacy
 
-The manifest declares local storage and content scripts on `www.youtube.com` and `www.netflix.com` only. No analytics, cloud sync, extension account, browser history, cookie permission or Language Reactor service is used. Video access still goes through the streaming service.
+The manifest declares local storage and content scripts on `www.youtube.com` and `www.netflix.com` only. No analytics, cloud sync, extension account, browser history, cookie permission or Language Reactor service is used. Both typefaces are bundled locally. Video access still goes through the streaming service.
 
 Track selection can make the player request subtitle data. The extension also requests the subtitle or transcript choices supplied by YouTube or Netflix, including Netflix subtitle delivery hosts. It may read the original YouTube transcript to check whether the service silently returned it for a different language. It keeps recent track data in memory. A page may see text displayed on it. Imported files are parsed in the browser. Their contents and names are never uploaded by the extension.
 

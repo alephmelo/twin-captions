@@ -1,5 +1,5 @@
 import { el, btn, mark, link } from "./dom.js";
-import { Panel, colors } from "./panel.js";
+import { Panel } from "./panel.js";
 import { base, clamp } from "./common.js";
 import panelCSS from "./panel.css";
 import overlayCSS from "./overlay.css";
@@ -125,8 +125,11 @@ export class Overlay {
     const prefs = this.app.prefs;
     const width = this.video.clientWidth || 900;
     const size = clamp(width * .031, 16, 54) * prefs.size / 100;
-    for (const [k, v] of Object.entries({ bottom: prefs.bottom + "%", size: size + "px",
-      color: colors[prefs.accent], shade: prefs.background / 100 })) this.lines.style.setProperty("--" + k, v);
+    this.lines.dataset.typeface = prefs.typeface;
+    this.lines.dataset.tone = prefs.tone;
+    this.lines.style.setProperty("--bottom", prefs.bottom + "%");
+    this.lines.style.setProperty("--size", size + "px");
+    this.lines.style.setProperty("--shade", prefs.background / 100);
     this.launcher.hidden = !prefs.controls || !this.panelEl.hidden;
     this.launcher.classList.toggle("on", prefs.on);
     this.lines.hidden = !prefs.on;

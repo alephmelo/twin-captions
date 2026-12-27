@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { launch, choose } from "./browser.js";
+import { launch, choose, showsFont } from "./browser.js";
 
 // This is the public trailer player, with a disposable signed-out profile.
 // No account details, subtitle URLs, media files or dialogue are recorded.
@@ -61,6 +61,7 @@ test("Live Brave · Netflix trailer, full Japanese, swap, seek and another langu
   await captions.first().filter({ hasText: japanese }).waitFor();
   await captions.first().locator("rt").first().waitFor();
   await captions.nth(1).filter({ hasText: /[a-z]{2}/i }).waitFor();
+  assert.ok(await showsFont(captions.nth(1)), "Netflix should render the packaged font.");
   await button("Languages").click();
   await button("Swap languages").click();
   await ready();

@@ -60,7 +60,15 @@ export class Panel {
       if (this.tab === "Languages" && prev.tracks.length !== state.tracks.length) this.draw();
       return;
     }
+    const settings = this.node.querySelector(".settings");
+    const focus = settings?.getRootNode().activeElement;
+    const label = settings?.contains(focus) && focus.getAttribute("aria-label");
+    const scrollTop = settings?.scrollTop;
     this.draw();
+    if (settings && this.tab === "Settings") {
+      this.node.querySelector(".settings").scrollTop = scrollTop;
+      if (label) this.node.querySelector('[aria-label="' + CSS.escape(label) + '"]')?.focus({ preventScroll: true });
+    }
   }
 
   empty() {
@@ -128,10 +136,11 @@ export class Panel {
       button.replaceChildren();
       const labels = el("div", "line-label");
       const name = track ? names(track).title : i === 1 && prefs.single ? "Off" : "Choose language";
-      const cap = el("span", "eyebrow", lineName[i]);
+      const meta = el("span", "line-meta");
+      meta.append(el("span", "", lineName[i]));
       const strong = el("strong", "", name);
       strong.dir = "auto";
-      labels.append(cap, strong);
+      labels.append(strong, meta);
       if (track) {
         let detail = kinds[track.kind];
         if (line.mode === "transcript") detail = "Transcript · approximate timing";
@@ -141,7 +150,7 @@ export class Panel {
         else if (track.kind === "sub" && track.variant && track.variant !== name) detail = track.variant;
         const description = el("span", "line-note", detail);
         if (line.mode === "missing" && prefs.on && !loading) description.classList.add("warn");
-        labels.append(description);
+        meta.append(description);
       }
       button.append(labels, icon("down"));
       const upload = btn("Import " + lineName[i].toLowerCase() + " subtitles", "file", () => input.click());
@@ -272,7 +281,13 @@ export class Panel {
   }
 
   settings(body) {
+    body.classList.add("settings");
     const { prefs } = this.state;
+    const typeface = picker("Subtitle font", [["geist", "Geist"], ["serif", "Source Serif 4"]], prefs.typeface,
+      typeface => this.send("prefs", { typeface }));
+    const tone = picker("Bottom line tone", [["white", "White"], ["soft", "Soft white"], ["silver", "Silver"]], prefs.tone,
+      tone => this.send("prefs", { tone }));
+    body.append(prefRow("Subtitle font", typeface), prefRow("Bottom line tone", tone));
     for (const [name, key, min, max, step] of [
       ["Text size", "size", 60, 170, 5], ["Height", "bottom", 4, 60, 1], ["Background", "background", 0, 100, 5],
     ]) {
@@ -281,22 +296,17 @@ export class Panel {
       Object.assign(slider, { min, max, step, value: prefs[key] });
       slider.setAttribute("aria-label", name);
       const controls = el("div", "slider");
-      const output = el("span", "", prefs[key] + "%");
-      slider.addEventListener("input", () => { output.textContent = slider.value + "%"; });
+      const output = el("span");
+      const showValue = () => {
+        output.textContent = slider.value + "%";
+        slider.style.setProperty("--fill", (slider.valueAsNumber - min) / (max - min) * 100 + "%");
+      };
+      showValue();
+      slider.addEventListener("input", showValue);
       slider.addEventListener("change", () => this.send("prefs", { [key]: Number(slider.value) }));
       controls.append(slider, output);
       body.append(prefRow(name, controls));
     }
-    const swatches = el("div", "swatches");
-    for (const [name, color] of Object.entries(colors)) {
-      const b = btn(name, prefs.accent === name ? "check" : null, () => this.send("prefs", { accent: name }), "swatch");
-      if (prefs.accent !== name) b.textContent = "";
-      b.setAttribute("aria-pressed", String(prefs.accent === name));
-      b.title = name;
-      b.style.background = color;
-      swatches.append(b);
-    }
-    body.append(prefRow("Bottom line", swatches));
     const readings = picker("Japanese readings", [["kana", "Hiragana"], ["roman", "Romaji"], ["off", "Off"]], prefs.reading,
       reading => this.send("prefs", { reading }));
     const reveal = picker("Show bottom line", [["always", "Always"], ["pause", "On pause"], ["hint", "On request"]], prefs.reveal,
@@ -369,5 +379,3 @@ export class Panel {
     }
   }
 }
-
-export const colors = { mint: "#8cf1d2", peach: "#ffc391", white: "#ffffff", yellow: "#ffe38e", blue: "#9fcfff" };

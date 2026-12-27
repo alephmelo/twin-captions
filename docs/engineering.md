@@ -28,6 +28,10 @@ The controlled suite also covers local SRT, WebVTT and Shift-JIS ASS imports, au
 
 The service integrations use changing player interfaces. When a provider stops supplying text for a choice, the extension can retain the working line and accept a local file on the other. It does not guarantee every language on every title.
 
+## Typography
+
+The build embeds [Geist](https://fontsource.org/fonts/geist) and [Source Serif 4](https://fontsource.org/fonts/source-serif-4) as local WOFF2 subsets. The content script registers the font faces under extension-specific names so the player overlay can use them inside its shadow root. The popup and library use the same stylesheet. These fonts require no web service or new browser permissions. Both SIL Open Font License notices ship with the extension.
+
 ## Third-party data
 
 - [kuromoji.js](https://github.com/takuyaa/kuromoji.js), IPADIC and doublearray provide the local Japanese tokenizer. [WanaKana](https://github.com/WaniKani/WanaKana) converts readings.

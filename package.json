@@ -1,6 +1,6 @@
 {
   "name": "twin-captions",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,6 +12,8 @@
     "pretest:live": "npm run build"
   },
   "devDependencies": {
+    "@fontsource-variable/geist": "6.0.0",
+    "@fontsource-variable/source-serif-4": "6.0.0",
     "@langle/ja": "2026.1225.0",
     "@langle/ja-en": "2026.1223.1",
     "@resvg/resvg-js": "2.6.2",
