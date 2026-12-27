@@ -12,6 +12,7 @@
     "pretest:live": "npm run build"
   },
   "devDependencies": {
+    "@browsermt/bergamot-translator": "0.4.9",
     "@fontsource-variable/source-sans-3": "6.0.0",
     "@fontsource-variable/source-serif-4": "6.0.0",
     "@langle/ja": "2026.1225.0",

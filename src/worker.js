@@ -53,10 +53,30 @@ async function save(item) {
   return true;
 }
 
+// A single extension document owns the translation workers and downloads.
+// Neither depends on the lifetime of the popup, video or service worker.
+const offlinePage = chrome.runtime.getURL("offline.html");
+let creating;
+async function offline(request) {
+  const contexts = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"], documentUrls: [offlinePage] });
+  if (!contexts.length && !creating) {
+    creating = chrome.offscreen.createDocument({
+      url: offlinePage, reasons: ["WORKERS"],
+      justification: "Run the local caption translation worker and keep language downloads alive when the popup closes.",
+    }).finally(() => { creating = null; });
+  }
+  if (creating) await creating;
+  return chrome.runtime.sendMessage({ type: "to-offscreen", request });
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return;
   let task;
-  if (msg.type === "japanese" && typeof msg.line === "string" && msg.line.length <= 1200) task = analyze(msg.line);
+  if (msg.type === "offline") task = offline(msg);
+  else if (msg.type === "pack-state" && sender.url === offlinePage) {
+    // Offscreen documents can use runtime messaging but not chrome.storage.
+    task = chrome.storage.local.set({ packs: msg.packs }).then(() => true);
+  } else if (msg.type === "japanese" && typeof msg.line === "string" && msg.line.length <= 1200) task = analyze(msg.line);
   else if (msg.type === "save") task = writes = writes.catch(() => {}).then(() => save(msg.item));
   else if (msg.type === "library") task = chrome.tabs.create({ url: chrome.runtime.getURL("library.html") }).then(() => true);
   else if (["note", "remove"].includes(msg.type) && sender.url === chrome.runtime.getURL("library.html")) {

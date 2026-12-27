@@ -8,7 +8,7 @@ process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const dest = "extension/";
 for (const dir of ["", "icons", "data", "notices"]) await mkdir(dest + dir, { recursive: true });
 
-for (const file of ["manifest.json", "native.css", "popup.html", "library.html", "library.css"]) {
+for (const file of ["manifest.json", "native.css", "popup.html", "library.html", "library.css", "offline.html"]) {
   await copyFile("src/" + file, dest + file);
 }
 // Bundle the font subsets into a single local stylesheet. Register them at
@@ -28,7 +28,7 @@ for (const width of [16, 32, 48, 128]) {
   await writeFile(dest + "icons/" + width + ".png", image.asPng());
 }
 await build({
-  entryPoints: ["src/player.js", "src/content.js", "src/popup.js", "src/library.js", "src/worker.js"],
+  entryPoints: ["src/player.js", "src/content.js", "src/popup.js", "src/library.js", "src/worker.js", "src/offline.js"],
   bundle: true, outdir: dest, format: "iife", target: "chrome119", charset: "utf8",
   loader: { ".css": "text", ".svg": "text" },
   legalComments: "inline", logLevel: "info",
@@ -43,6 +43,9 @@ async function readDict(dir) {
 }
 
 const deps = "node_modules/";
+// Only the packaged worker can execute. Optional downloads are model data.
+await cp(deps + "@browsermt/bergamot-translator/worker", dest + "bergamot", { recursive: true, force: true });
+await copyFile("src/bergamot-license.txt", dest + "notices/bergamot-license.txt");
 const cacheName = dest + "data/ja.json.gz";
 const built = await stat(cacheName).catch(() => ({ mtimeMs: 0 }));
 if (built.mtimeMs < Math.max((await stat("package-lock.json")).mtimeMs, (await stat("scripts/build.js")).mtimeMs)) {
@@ -74,5 +77,7 @@ const notices = {
 };
 for (const [source, name] of Object.entries(notices)) await copyFile(deps + source, dest + "notices/" + name);
 await writeFile(dest + "notices/README.txt", "Source Sans 3 and Source Serif 4 are bundled via Fontsource under the SIL Open Font License. See source-sans-3.txt and source-serif-4.txt.\n" +
+  "Bergamot Translator 0.4.9 is bundled unmodified under the Mozilla Public License 2.0. See bergamot-license.txt and https://github.com/browsermt/bergamot-translator for source.\n" +
+  "Optional English translation models from Mozilla are distributed under MPL 2.0. See bergamot-license.txt and https://github.com/mozilla/translations for provenance and training code.\n" +
   "Japanese morphology uses kuromoji.js and IPADIC. Romanization uses WanaKana.\n" +
   "The adapted Japanese dictionary in data/ja.json.gz combines headwords, first readings, alternate spellings and up to two abbreviated English glosses from @langle/ja and @langle/ja-en. The dictionary is shared under CC BY-SA 4.0. See ja.md and ja-en.md for full credits, sources and links.\n");
