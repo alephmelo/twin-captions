@@ -78,6 +78,12 @@ class Session {
       video.addEventListener("timeupdate", this.alignClock);
       this.resume = () => { this.holdEnd = false; };
       video.addEventListener("play", this.resume);
+      this.resetClock = () => {
+        this.lastTime = -1;
+        this.pausedEnd = null;
+        this.nextClockCheck = 0;
+      };
+      video.addEventListener("seeking", this.resetClock);
     }
     this.tickTimer = setInterval(() => this.tick(), 60);
     this.nextCheck = 0;
@@ -402,6 +408,9 @@ class Session {
         this.clockDelta = Math.abs(delta) > tolerance ? delta : 0;
       }
       time += this.clockDelta;
+      // One late session sample must not repaint the previous line during
+      // forward playback. A real seek clears lastTime, even for small steps.
+      if (!video.paused && time < this.lastTime && this.lastTime - time < .5) time = this.lastTime;
     }
     if (this.pausedEnd != null) {
       const grace = youtube ? .45 : .45 * Math.max(1, video.playbackRate);
@@ -457,6 +466,7 @@ class Session {
     clearTimeout(this.clockTimer);
     if (this.alignClock) this.video.removeEventListener("timeupdate", this.alignClock);
     if (this.resume) this.video.removeEventListener("play", this.resume);
+    if (this.resetClock) this.video.removeEventListener("seeking", this.resetClock);
     this.overlay.remove();
     this.nativeVisible(true);
     player("off", this.key);

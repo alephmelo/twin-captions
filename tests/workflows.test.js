@@ -429,6 +429,37 @@ test("Netflix · hold both words through a delayed automatic pause until playbac
   await caption(menu, 1, "Morgen");
 });
 
+test("Netflix · reject a stale clock reading but follow a real backward seek", async t => {
+  const { page, menu } = await use(t, netflix);
+  const video = page.locator("video");
+  await video.evaluate(v => { v.currentTime = 2.7; });
+  await choose(menu, "bottom", "German");
+  await caption(menu, 1, "Katze");
+  await click(menu, "Close panel");
+  const history = await watchCaptions(menu);
+  await video.evaluate(v => v.play());
+  await page.waitForFunction(() => document.querySelector("twin-captions-player")
+    .shadowRoot.querySelector(".caption").textContent.includes("quiet"));
+  await video.evaluate(v => {
+    // Simulate a title clock that still reports the previous timeupdate.
+    const player = window.netflix.appContext.state.playerApp.getAPI().videoPlayer.getVideoPlayerBySessionId(1);
+    const read = player.getCurrentTime;
+    player.getCurrentTime = () => {
+      player.getCurrentTime = read;
+      return 2890;
+    };
+    v.dispatchEvent(new Event("timeupdate"));
+  });
+  await page.waitForFunction(() => document.querySelector("video").currentTime >= 3.27);
+  assert.deepEqual(await history.evaluate(stop => stop()), [
+    [texts.en[0], texts.de[0]], [texts.en[1], texts.de[1]],
+  ]);
+  await video.evaluate(v => { v.playbackRate = .5; v.currentTime = 2.85; });
+  await caption(menu, 0, "fish");
+  await video.evaluate(v => v.pause());
+  await caption(menu, 1, "Katze");
+});
+
 test("Netflix · keep each paused line clickable without rewinding the player", async t => {
   const { page, menu } = await use(t, netflix);
   const video = page.locator("video");
