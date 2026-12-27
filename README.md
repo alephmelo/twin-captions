@@ -11,7 +11,9 @@ Pick two subtitle tracks for the same video on desktop YouTube or Netflix. Eithe
 
 The extension starts off. It remembers your choices locally and tries to reuse the pair on the next title.
 
-**Updating an existing install** — Click **Reload** on the Twin Captions card in `brave://extensions` and refresh the video. Your saved words and language choices stay in place.
+**Updating an existing install** — Click **Reload** on the Twin Captions card in `brave://extensions`. Refresh each open YouTube or Netflix tab once when you’re ready to resume with the new version. Your saved words and language choices stay in place.
+
+If Brave reports `Extension context invalidated` after an update, a tab may still be running an older copy. Refresh that tab. Starting with 0.4.4, Twin Captions releases the player and restores its subtitle settings when the extension disconnects. It leaves the video running until you choose to refresh.
 
 **Try it on YouTube.** Open [Angela Duckworth’s talk](https://www.youtube.com/watch?v=H14bBuluwB8&t=47s). Select Japanese and English, then replace English with Arabic. Try swapping the pair and jumping to a different line in **Transcript**. What YouTube serves can vary by session.
 
