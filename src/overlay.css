@@ -1,13 +1,19 @@
 .app { position: absolute; inset: 0; pointer-events: none; isolation: isolate; overflow: hidden }
-.launcher {
-  position: absolute; top: 14px; right: 15px; padding: 2px; border-radius: 10px; pointer-events: auto;
-  background: #141414eb; border: 1px solid #ffffff24; opacity: 0; transition: opacity .16s; z-index: 3;
-  box-shadow: 0 2px 6px #0002;
+.player-tools {
+  position: absolute; top: 14px; right: 15px; display: flex; pointer-events: auto;
+  opacity: 0; transition: opacity .16s; z-index: 3;
 }
+.player-tools.show, .player-tools:hover, .player-tools:has(:focus-visible) { opacity: 1 }
+.launcher, .player-tools .caption-size {
+  background: #141414eb; border: 1px solid #ffffff24; box-shadow: 0 2px 6px #0002; border-radius: 10px;
+}
+.launcher { padding: 2px }
 .launcher .brand-mark { width: 28px; height: 28px }
-.launcher.show, .launcher:hover, .launcher:focus-visible { opacity: 1 }
 .launcher:hover { border-color: #ddd }
 .launcher.on::after { content: ""; width: 7px; height: 7px; background: #fff; position: absolute; right: -3px; bottom: -3px; border: 2px solid #141414; border-radius: 50% }
+.player-tools .caption-size { position: absolute; right: calc(100% + 6px); visibility: hidden }
+.player-tools .caption-size::after { content: ""; position: absolute; left: 100%; width: 8px; height: 100% }
+.player-tools:is(:hover, :has(:focus-visible)) .launcher.on + .caption-size { visibility: visible }
 .player-panel {
   position: absolute; right: 12px; top: 12px; max-width: calc(100% - 24px); max-height: calc(100% - 24px);
   border-radius: 14px; box-shadow: 0 8px 36px #0007; border: 1px solid #ffffff24; z-index: 6;
@@ -51,12 +57,11 @@
 .look-actions .flat:hover { background: #fff }
 .look-actions .flat:focus-visible { outline-offset: 3px }
 .look-actions .flat:disabled { opacity: 1; background: var(--raised); color: var(--text) }
-.look-actions .text-link { padding-inline: 5px; gap: 3px; color: #c6c6c6 }
-.look-actions .text-link svg { color: #999 }
+.look-actions .text-link { padding-inline: 8px; color: #c6c6c6 }
 .look-actions .text-link:hover { color: #fff }
-.look-actions .text-link:last-child { margin-right: -5px }
+.look-actions .text-link:last-child { margin-right: -8px }
 .toast { pointer-events: none; top: 16px; max-width: 80%; padding: 8px 14px; font-size: 13px; font-weight: 460; text-align: center }
-@media (max-width: 670px) { .launcher { right: 8px; top: 8px } }
+@media (max-width: 670px) { .player-tools { right: 8px; top: 8px } }
 
 .reveal {
   pointer-events: auto; margin: 4px 0; border-radius: 7px; color: var(--tone); background: #151515ec;
@@ -69,9 +74,8 @@
 @container (max-width: 380px) {
   .look-actions { flex-wrap: wrap }
   .look-actions .text-link { font-size: 12px }
-  .look-actions .text-link svg { display: none }
 }
-@container (max-height: 510px) {
+@container (max-height: 531px) {
   .player-panel { --pad: 12px; --menu-width: 320px; top: 7px; right: 7px; max-height: calc(100% - 14px); border-radius: 13px }
   .player-panel .brand { padding-block: 7px 3px }
   .player-panel .brand-mark { width: 26px; height: 26px }
@@ -90,11 +94,9 @@
   .player-panel .study { gap: 6px }
 }
 @container (min-width: 551px) and (max-height: 730px) {
-  .app:has(.player-panel:not([hidden])) .subtitles {
-    inset-inline: 1.5% 390px; font-size: max(14px, var(--size) * .75);
-  }
+  .app:has(.player-panel:not([hidden])) .subtitles { inset-inline: 1.5% 390px }
 }
-@container (min-width: 551px) and (max-height: 510px) {
+@container (min-width: 551px) and (max-height: 531px) {
   .app:has(.player-panel:not([hidden])) .subtitles { inset-inline-end: 338px }
 }
 @container (max-width: 550px) {
@@ -104,21 +106,24 @@
   .slider input { width: 88px }
   .shortcut { display: none }
 }
+@container (max-height: 375px) {
+  .player-panel .line-choice { padding-block: 4px; min-height: 51px }
+}
 @container (max-height: 340px) {
   .player-panel .panel-body { padding-bottom: 12px }
 }
 .compact-library { display: none }
-@container (max-height: 399px) {
+@container (max-height: 414px) {
   .player-panel .panel-footer { display: none }
   .player-panel .compact-library { display: inline-flex }
 }
 
 /* Leave the native close button exposed on Netflix’s expanded trailers. */
-.netflix-preview .launcher { right: 68px }
+.netflix-preview .player-tools { right: 68px }
 .netflix-preview .player-panel { right: 64px; max-width: calc(100% - 72px) }
 @container (min-width: 551px) and (max-height: 730px) {
   .netflix-preview:has(.player-panel:not([hidden])) .subtitles { inset-inline-end: calc(var(--menu-width) + 77px) }
 }
-@container (min-width: 551px) and (max-height: 510px) {
+@container (min-width: 551px) and (max-height: 531px) {
   .netflix-preview:has(.player-panel:not([hidden])) .subtitles { inset-inline-end: 397px }
 }

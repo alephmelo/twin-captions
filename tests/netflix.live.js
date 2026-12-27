@@ -63,6 +63,12 @@ test("Live Brave · Netflix trailer, full Japanese, swap, seek and another langu
   await captions.nth(1).filter({ hasText: /[a-z]{2}/i }).waitFor();
   assert.ok(await showsFont(captions.nth(1)), "Netflix should render the packaged font.");
   await button("Languages").click();
+  const sizes = () => captions.evaluateAll(rows => rows.map(row => parseFloat(getComputedStyle(row).fontSize)));
+  const initial = await sizes();
+  await button("Decrease caption size").click();
+  assert.ok((await sizes()).every((size, i) => size < initial[i]));
+  await button("Reset caption size").click();
+  assert.deepEqual(await sizes(), initial);
   await button("Swap languages").click();
   await ready();
   await captions.nth(1).filter({ hasText: japanese }).waitFor();

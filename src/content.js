@@ -1,4 +1,4 @@
-import { EVENT, RESULT, movieKey, findVideo, defaults, autoPair, choice, clamp } from "./common.js";
+import { EVENT, RESULT, movieKey, findVideo, defaults, autoPair, choice, clamp, sizeRange } from "./common.js";
 import { parseTrack, timeline, indexCues, cursor, active } from "./cues.js";
 import { Overlay } from "./overlay.js";
 import { fileLanguage } from "./file.js";
@@ -79,8 +79,8 @@ class Session {
     };
   }
 
-  notify() {
-    this.version++;
+  notify(redraw = true) {
+    if (redraw) this.version++;
     this.overlay.style();
     if (!this.overlay.panelEl.hidden) this.overlay.panel.update(this.status());
   }
@@ -167,13 +167,26 @@ class Session {
 
   prefsChanged(next, fromStorage = false) {
     const previous = this.prefs;
+    // A previous write can arrive while a held key is still changing the size.
+    if (fromStorage && this.sizeTimer) next = { ...next, size: previous.size };
     const changed = previous.single !== next.single || previous.pair.some((p, i) => {
       const current = next.pair[i];
       return p?.lang !== current?.lang || p?.kind !== current?.kind || p?.variant !== current?.variant;
     });
     // chrome.storage may return object keys in a different order.
-    if (fromStorage && !changed && Object.keys(defaults).every(k => k === "pair" || next[k] === previous[k])) return;
+    const fields = Object.keys(defaults).filter(k => k !== "pair" && next[k] !== previous[k]);
+    if (fromStorage && !changed && !fields.length) return;
     this.prefs = next;
+    if (!changed && fields.length === 1 && fields[0] === "size") {
+      // Resize immediately without rebuilding a transcript or closing timing
+      // controls. Save one final value for a burst of key presses.
+      if (!fromStorage) {
+        clearTimeout(this.sizeTimer);
+        this.sizeTimer = setTimeout(() => this.persist(), 120);
+      }
+      this.notify(false);
+      return;
+    }
     if (!fromStorage) this.persist();
     if (fromStorage && changed && !this.files.size) {
       this.lines = autoPair(this.tracks, next).map(t => line(t?.id));
@@ -187,6 +200,8 @@ class Session {
   }
 
   persist() {
+    clearTimeout(this.sizeTimer);
+    this.sizeTimer = null;
     chrome.storage.local.set({ prefs: this.prefs }).catch(() => this.overlay.message("Couldn’t save preferences."));
   }
 
@@ -262,6 +277,12 @@ class Session {
     if (this.done) return null;
     switch (cmd) {
       case "prefs": this.prefsChanged({ ...this.prefs, ...value }); break;
+      case "size": {
+        const { min, max, step } = sizeRange;
+        const size = value ? clamp(this.prefs.size + value * step, min, max) : defaults.size;
+        if (size !== this.prefs.size) this.prefsChanged({ ...this.prefs, size });
+        break;
+      }
       case "choose": this.choose(value.i, value.id); break;
       case "swap": this.swap(); break;
       case "import": {
@@ -339,6 +360,7 @@ class Session {
   }
 
   dispose() {
+    if (this.sizeTimer) this.persist();
     this.done = true;
     clearInterval(this.tickTimer);
     this.overlay.remove();
@@ -381,10 +403,16 @@ async function initialize() {
   });
 
   document.addEventListener("keydown", event => {
-    if (!event.altKey || !session || event.metaKey || event.ctrlKey || event.shiftKey || event.repeat ||
-      event.target?.matches?.("input, textarea, select, [contenteditable=true]")) return;
+    if (!event.altKey || !session || event.metaKey || event.ctrlKey || event.isComposing || event.defaultPrevented) return;
+    const target = event.composedPath()[0];
+    if (target?.isContentEditable || target?.matches?.("input, textarea, select, [role=textbox]")) return;
+    const step = { Minus: -1, NumpadSubtract: -1, Equal: 1, NumpadAdd: 1, Digit0: 0, Numpad0: 0 }[event.code];
     const action = { ArrowLeft: "previous", ArrowDown: "replay", ArrowRight: "next" }[event.code];
-    if (event.code === "KeyC") session.overlay.openPanel();
+    if (step != null && session.prefs.on && !session.inAd() && (!event.shiftKey || event.code === "Equal")) {
+      session.command("size", step);
+      session.overlay.message("Caption size " + session.prefs.size + "%", 1100);
+    } else if (event.shiftKey || event.repeat) return;
+    else if (event.code === "KeyC") session.overlay.openPanel();
     else if (event.code === "KeyR" && !session.overlay.hint.hidden) session.overlay.reveal();
     else if (action && session.anchor()) session.command(action);
     else return;

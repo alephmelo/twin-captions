@@ -86,6 +86,50 @@ test("YouTube · local Japanese readings, word lookup, saving, export and deleti
   assert(requests.every(r => r.hostname === "www.youtube.com"));
 });
 
+test("Translate · open the selected word and its sentence, without readings or the other subtitle", async t => {
+  const { context, menu, open, requests } = await use(t, youtube);
+  const visits = [];
+  // Follow the real link in a new tab, but keep the test subtitles offline.
+  await context.route("https://translate.google.com/**", route => {
+    visits.push(new URL(route.request().url()));
+    return route.fulfill({ contentType: "text/html", body: "<title>Translation</title>" });
+  });
+  const translate = menu.getByRole("link", { name: "Translate" });
+  const follow = async (sl, tl, text) => {
+    const opened = context.waitForEvent("page");
+    await translate.click();
+    const tab = await opened;
+    await tab.waitForLoadState();
+    assert.deepEqual(Object.fromEntries(visits.at(-1).searchParams), { sl, tl, text, op: "translate" });
+    assert.equal(await tab.evaluate(() => document.referrer), "");
+    await tab.close();
+    await click(menu, "Close word");
+  };
+  await toggle(menu);
+  await caption(menu, 1, texts.en[0]);
+  await click(menu, "Close panel");
+  await menu.locator("ruby").filter({ hasText: "猫" }).first().click();
+  const dictionary = menu.getByRole("link", { name: "Dictionary" });
+  assert.equal(await dictionary.getAttribute("href"), "https://en.wiktionary.org/wiki/" + encodeURIComponent("猫"));
+  assert.equal(await menu.locator(".lookup a svg").count(), 0);
+  await translate.hover();
+  assert.equal(visits.length, 0);
+  await follow("ja", "en", "猫\n猫は魚を食べる。");
+
+  await open();
+  const line = "The fox watches. A fox runs &amp; jumps\nover the fence! Another fox sleeps.";
+  await menu.locator("input[type=file]").nth(1).setInputFiles({
+    name: "story.en.srt", mimeType: "text/plain", buffer: Buffer.from("1\n00:00:00,000 --> 00:00:05,000\n" + line),
+  });
+  await caption(menu, 1, "The fox watches.");
+  await click(menu, "Close panel");
+  await menu.locator(".caption").nth(1).getByText("fox", { exact: true }).nth(1).click();
+  assert.equal(visits.length, 1);
+  await follow("en", "ja", "fox\nA fox runs & jumps over the fence!");
+  assert.equal(visits.length, 2);
+  assert.ok(requests.every(r => r.hostname === "www.youtube.com"));
+});
+
 test("YouTube · independent translation sources, swaps, RTL and a persistent pair in the popup", async t => {
   const { page, menu, popup, requests } = await use(t, youtube);
   await choose(menu, "top", "Arabic");
@@ -301,6 +345,11 @@ test("Small player · Japanese Shift-JIS ASS import, word boundary and the panel
   assert.doesNotMatch(text, /IGNORED|\\i1/);
   const a = await caption.boundingBox(), b = await menu.locator(".panel").boundingBox();
   assert(a.x + a.width < b.x, "Menu overlaps the active subtitle.");
+  assert.ok(await menu.locator(".panel-body").evaluate(n => n.scrollHeight === n.clientHeight));
+  await click(menu, "Increase caption size");
+  const previewSize = await caption.evaluate(n => getComputedStyle(n).fontSize);
+  await click(menu, "Close panel");
+  assert.equal(await caption.evaluate(n => getComputedStyle(n).fontSize), previewSize);
   assert.equal(requests.length, 2);
 });
 
@@ -577,6 +626,110 @@ test("YouTube · an automatic caption track can be the source for either or both
   assert.equal(requests.filter(r => r.searchParams.get("kind") === "asr").length, 4);
   await toggle(menu);
   assert.equal(await page.evaluate(() => document.getElementById("movie_player").getOption("captions", "track").languageCode), undefined);
+});
+
+test("Caption size · both lines scale from the menu, hover controls and popup, and persist", async t => {
+  const { page, menu, popup, requests } = await use(t, netflix);
+  const sizes = () => menu.locator(".caption").evaluateAll(rows => rows.map(row => parseFloat(getComputedStyle(row).fontSize)));
+  const verify = async (before, factor) => {
+    const after = await sizes();
+    assert.ok(after.every((size, i) => Math.abs(size - before[i] * factor) < .01), "Both lines should scale by " + factor);
+  };
+  await toggle(menu);
+  await caption(menu, 0, texts.en[0]);
+  await word(menu, 1, "猫");
+  const count = requests.length;
+  const initial = await sizes();
+  await click(menu, "Adjust timing");
+  await click(menu, "Increase caption size");
+  await verify(initial, 1.05);
+  assert.ok(await menu.getByRole("button", { name: "Top line earlier" }).isVisible());
+  await click(menu, "Decrease caption size");
+  await verify(initial, 1);
+  await click(menu, "Close panel");
+  const full = await sizes();
+  const tools = menu.locator(".player-tools");
+  const size = tools.getByRole("button", { name: "Reset caption size" });
+  await page.mouse.move(400, 400);
+  assert.equal(await size.isVisible(), false);
+  await menu.locator(".launcher").hover();
+  assert.equal(await size.innerText(), "100%");
+  const minus = tools.getByRole("button", { name: "Decrease caption size" });
+  const box = await minus.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 15 });
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await verify(full, .95);
+  await size.click();
+  await verify(full, 1);
+  await click(tools, "Increase caption size");
+  await click(tools, "Increase caption size");
+  await verify(full, 1.1);
+  await page.mouse.move(400, 400);
+  await size.waitFor({ state: "hidden" });
+  assert.equal(requests.length, count, "Resizing should not reload either subtitle track.");
+  assert.equal(await page.locator("video").evaluate(v => v.paused && v.currentTime === 0), true);
+  await page.reload();
+  await caption(menu, 0, texts.en[0]);
+  await verify(full, 1.1);
+  await page.bringToFront();
+  await popup.reload();
+  await popup.getByText("110%", { exact: true }).waitFor();
+  await click(popup, "Decrease caption size");
+  await popup.getByText("105%", { exact: true }).waitFor();
+  await verify(full, 1.05);
+  await click(popup, "Settings");
+  assert.equal(await popup.getByLabel("Text size").inputValue(), "105");
+});
+
+test("Caption size · keyboard adjustments, limits, reset and text entry", async t => {
+  const { page, menu, open } = await use(t, youtube);
+  const percent = menu.locator(".panel").getByRole("button", { name: "Reset caption size" });
+  const press = combo => page.keyboard.press(combo);
+  await press("Alt+=");
+  assert.equal(await percent.innerText(), "100%", "Leave shortcuts alone while disabled.");
+  await toggle(menu);
+  await caption(menu, 1, texts.en[0]);
+  await click(menu, "Transcript");
+  const search = menu.getByRole("searchbox");
+  await search.fill("fish");
+  await press("Alt+=");
+  assert.equal(await search.inputValue(), "fish");
+  await search.press("Tab");
+  await press("Alt+=");
+  assert.equal(await search.inputValue(), "fish", "A size change should keep the transcript filter.");
+  await click(menu, "Languages");
+  assert.equal(await percent.innerText(), "105%", "Only the shortcut outside the search field should resize.");
+  await percent.click();
+  await click(menu, "Close panel");
+  await press("Alt+=");
+  await press("Alt+Shift+Equal");
+  await menu.getByText("Caption size 110%").waitFor();
+  await press("Alt+-");
+  await menu.getByText("Caption size 105%").waitFor();
+  await press("Alt+0");
+  await menu.getByText("Caption size 100%").waitFor();
+  await page.keyboard.down("Alt");
+  for (let i = 0; i < 13; i++) await page.keyboard.down("Equal");
+  await page.keyboard.up("Equal");
+  await page.keyboard.up("Alt");
+  await menu.getByText("Caption size 165%").waitFor();
+  await page.reload();
+  await caption(menu, 1, texts.en[0]);
+  await open();
+  assert.equal(await percent.innerText(), "165%", "Reload immediately after holding the size shortcut.");
+  await click(menu, "Settings");
+  const slider = menu.getByLabel("Text size");
+  for (const [key, limit, action] of [["Home", 60, "Decrease"], ["End", 170, "Increase"]]) {
+    await slider.press(key);
+    await click(menu, "Languages");
+    const button = menu.getByRole("button", { name: action + " caption size" });
+    assert.ok(await button.isDisabled());
+    await press(key === "Home" ? "Alt+-" : "Alt+=");
+    assert.equal(await percent.innerText(), limit + "%");
+    await percent.click();
+    await click(menu, "Settings");
+    assert.equal(await slider.inputValue(), "100");
+  }
 });
 
 test("Appearance · older color settings become grayscale and both local fonts survive reloads", async t => {

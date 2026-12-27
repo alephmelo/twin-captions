@@ -1,5 +1,5 @@
 import { el, btn, mark, link } from "./dom.js";
-import { Panel } from "./panel.js";
+import { Panel, captionSize } from "./panel.js";
 import { base, clamp } from "./common.js";
 import panelCSS from "./panel.css";
 import overlayCSS from "./overlay.css";
@@ -14,18 +14,35 @@ function split(text, lang) {
 
 function renderTokens(tokens, reading) {
   const frag = document.createDocumentFragment();
+  let offset = 0;
   for (const token of tokens) {
     const { word, roman } = token;
+    const start = offset;
+    offset += word.length;
     if (!/[\p{L}\p{N}]/u.test(word)) { frag.append(word); continue; }
     let annotation = "";
     if (reading === "roman") annotation = roman;
     if (reading === "kana" && /\p{Script=Han}/u.test(word)) annotation = token.reading;
     const node = el(annotation ? "ruby" : "span", "word", word);
-    node.token = token;
+    node.token = { ...token, start };
     if (annotation) node.append(el("rt", "", annotation));
     frag.append(node);
   }
   return frag;
+}
+
+// Keep the word's position in the original subtitle, without ruby readings.
+// A wrapped caption can contain two sentences with the same word.
+function translationText({ word, start }, line, lang) {
+  let sentence = line;
+  try {
+    // Treat line wraps as spaces for segmentation while preserving offsets.
+    const sentences = new Intl.Segmenter(lang, { granularity: "sentence" }).segment(line.replace(/\n/g, " "));
+    const part = sentences.containing(start);
+    if (part) sentence = line.slice(part.index, part.index + part.segment.length);
+  } catch { /* Use the visible caption for unrecognized language tags. */ }
+  sentence = sentence.trim().replace(/\n/g, ["ja", "zh"].includes(base(lang)) ? "" : " ");
+  return sentence && sentence !== word ? word + "\n" + sentence : word;
 }
 
 export class Overlay {
@@ -42,6 +59,10 @@ export class Overlay {
     if (container.matches("[data-uia='nf-player-wrapper']")) this.ui.classList.add("netflix-preview");
     this.launcher = btn("Twin Captions (Alt+C)", null, () => this.openPanel(), "launcher");
     this.launcher.replaceChildren(mark());
+    const send = (cmd, value) => app.command(cmd, value);
+    this.tools = el("div", "player-tools");
+    this.size = captionSize(send);
+    this.tools.append(this.launcher, this.size.node);
     this.lines = el("div", "subtitles");
     this.rows = [el("div", "caption"), el("div", "caption")];
     this.hint = btn("Reveal bottom line", "down", () => this.reveal(), "reveal", true);
@@ -54,10 +75,10 @@ export class Overlay {
     this.toast = el("div", "toast");
     this.toast.setAttribute("role", "status");
     this.panelEl.hidden = this.card.hidden = this.toast.hidden = true;
-    this.ui.append(this.lines, this.launcher, this.card, this.panelEl, this.toast);
+    this.ui.append(this.lines, this.tools, this.card, this.panelEl, this.toast);
     this.root.append(el("style", "", panelCSS + overlayCSS), this.ui);
     this.container.append(this.host);
-    this.panel = new Panel(this.panelEl, (cmd, value) => app.command(cmd, value), () => this.closePanel());
+    this.panel = new Panel(this.panelEl, send, () => this.closePanel());
     this.tokens = new Map();
     this.last = ["", ""];
     for (const type of ["click", "dblclick", "pointerdown", "mousedown", "mouseup", "keydown", "keyup", "keypress", "wheel"]) {
@@ -92,33 +113,33 @@ export class Overlay {
   }
 
   showButton() {
-    this.launcher.classList.add("show");
+    this.tools.classList.add("show");
     clearTimeout(this.hideTimer);
-    this.hideTimer = setTimeout(() => this.launcher.classList.remove("show"), 2300);
+    this.hideTimer = setTimeout(() => this.tools.classList.remove("show"), 2300);
   }
 
   openPanel() {
     if (!this.panelEl.hidden) return this.closePanel();
     this.closeWord();
     this.panelEl.hidden = false;
-    this.launcher.hidden = true;
+    this.tools.hidden = true;
     this.panel.update(this.app.status(), true);
   }
 
   closePanel() {
     if (!this.panelEl.hidden) {
       this.panelEl.hidden = true;
-      this.launcher.hidden = !this.app.prefs.controls;
+      this.tools.hidden = !this.app.prefs.controls;
       this.showButton();
     }
   }
 
-  message(text) {
+  message(text, duration = 3400) {
     if (!this.panelEl.hidden) return;
     this.toast.textContent = text;
     this.toast.hidden = false;
     clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => { this.toast.hidden = true; }, 3400);
+    this.toastTimer = setTimeout(() => { this.toast.hidden = true; }, duration);
   }
 
   style() {
@@ -130,10 +151,12 @@ export class Overlay {
     this.lines.style.setProperty("--bottom", prefs.bottom + "%");
     this.lines.style.setProperty("--size", size + "px");
     this.lines.style.setProperty("--shade", prefs.background / 100);
-    this.launcher.hidden = !prefs.controls || !this.panelEl.hidden;
+    this.tools.hidden = !prefs.controls || !this.panelEl.hidden;
+    this.size.update(prefs.size);
     this.launcher.classList.toggle("on", prefs.on);
     this.lines.hidden = !prefs.on;
     this.updateHint();
+    if (!this.card.hidden) this.positionWord();
   }
 
   updateHint() {
@@ -222,14 +245,23 @@ export class Overlay {
       save.textContent = ok ? "Saved" : "Try again";
       save.disabled = ok;
     }, "flat", true);
-    const target = otherLang || (base(lang) === "en" ? navigator.language : "en");
+    const source = base(lang);
+    const target = otherLang && otherLang !== "und" ? otherLang : (source === "en" ? navigator.language : "en");
     const dict = link("Dictionary", "https://en.wiktionary.org/wiki/" + encodeURIComponent(lemma));
-    const translate = link("Translate", "https://translate.google.com/?" + new URLSearchParams({ sl: base(lang) || "auto", tl: base(target), text: word, op: "translate" }));
+    const translate = link("Translate", "https://translate.google.com/?" + new URLSearchParams({
+      sl: !source || source === "und" ? "auto" : source,
+      tl: base(target), text: translationText(token, line, lang), op: "translate",
+    }));
     dict.title = "Look up this word on Wiktionary";
-    translate.title = "Send just this word to Google Translate";
+    translate.title = "Open this word and its sentence in Google Translate";
     actions.append(save, dict, translate);
     card.append(actions);
     card.hidden = false;
+    this.positionWord();
+  }
+
+  positionWord() {
+    const { card } = this;
     const top = this.lines.offsetTop - card.offsetHeight - 14;
     card.style.top = (top < 10 ? Math.min(this.ui.clientHeight - card.offsetHeight - 10, this.lines.offsetTop + this.lines.offsetHeight + 10) : top) + "px";
   }

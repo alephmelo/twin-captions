@@ -22,18 +22,22 @@ The extension starts off. It remembers your choices locally and tries to reuse t
 ## Watch and study
 
 - **Languages** separates subtitles from automatically generated captions, closed captions and YouTube auto-translations. Search by a name or language code, such as `ja` or `pt-BR`. The file icon beside a row imports a subtitle file into that row. You can also drop the file onto the row in the player.
+- **Caption size** changes both lines in 5% steps from 60% to 170%. Hover over the Twin Captions icon in the player or open **Languages** and use **−** and **+**. Click the percentage to reset to 100%. Brave remembers your size for both sites.
 - **Adjust timing** shifts either line in quarter-second steps. Tap the number to reset. Positive values display the line later. Timing adjustments and imported subtitles belong to the current title.
 - **Transcript** searches both languages. Select a line to play from there. Replay, loop, change speed or enable **Pause after each line**. Timing follows the first line with timestamped text.
 - **Settings** lets you change subtitle size, height, background opacity and Japanese readings. For listening practice, show the second line only on pause or on request. **Pause over subtitles** pauses when the pointer enters a caption.
 - **Subtitle font** switches between Geist and Source Serif 4. Japanese uses matching system fonts for the kana and kanji. **Bottom line tone** offers White, Soft white and Silver. The default is Soft white.
 - **Click a word** to pause and inspect it. Japanese segmentation, hiragana, romaji and English glosses work offline. Readings and definitions can be wrong, especially for names. Local pronunciation appears when the browser has a matching on-device voice.
+- **Translate** opens Google Translate with the selected word on the first line and its sentence on the second. It uses the other subtitle language as the target. Context comes from the current caption, so a sentence that continues into the next caption may be incomplete.
 - **Save word** keeps the word and its two example lines. In **Saved words**, add your own meaning in any language, filter, review flashcards or export the filtered words as a UTF-8 TSV. Review progress lasts for the current review session. Use **Again** to put a card at the end of the deck.
 
-<img src="docs/lookup.png" alt="Japanese and English captions with a local dictionary entry for cat" width="660">
+<img src="docs/lookup.png" alt="Japanese and English captions, a local dictionary entry for cat and the quick size controls" width="660">
 
 | Shortcut | Action |
 | --- | --- |
 | Alt + C | Open or close the player menu |
+| Alt + − or Alt + = | Decrease or increase both captions. Hold to keep resizing. |
+| Alt + 0 | Reset caption size to 100% |
 | Alt + R | Reveal the hidden line until it changes |
 | Alt + ←, ↓, → | Previous line, replay, next line |
 | Esc | Back out of a picker or close the current panel |
@@ -53,9 +57,11 @@ On macOS, Alt is the Option key. If a browser shortcut takes precedence, use the
 
 The manifest declares local storage and content scripts on `www.youtube.com` and `www.netflix.com` only. No analytics, cloud sync, extension account, browser history, cookie permission or Language Reactor service is used. Both typefaces are bundled locally. Video access still goes through the streaming service.
 
-Track selection can make the player request subtitle data. The extension also requests the subtitle or transcript choices supplied by YouTube or Netflix, including Netflix subtitle delivery hosts. It may read the original YouTube transcript to check whether the service silently returned it for a different language. It keeps recent track data in memory. A page may see text displayed on it. Imported files are parsed in the browser. Their contents and names are never uploaded by the extension.
+Track selection can make the player request subtitle data. The extension also requests the subtitle or transcript choices supplied by YouTube or Netflix, including Netflix subtitle delivery hosts. It may read the original YouTube transcript to check whether the service silently returned it for a different language. It keeps recent track data in memory. A page may see text displayed on it. Imported files are parsed locally.
 
-Preferences and words you explicitly save are kept in extension-local storage. Saving a word also saves its sentence and the other visible language as context. No video title or URL is stored with the word. **Dictionary** opens Wiktionary and **Translate** opens Google Translate with the selected word or lemma only when you follow the link. Export anything you want to keep before removing the extension.
+Preferences and words you explicitly save are kept in extension-local storage. Saving a word also saves its sentence and the other visible language as context. No video title or URL is stored with the word. Export anything you want to keep before removing the extension.
+
+Following **Dictionary** sends the word’s base form to Wiktionary. Following **Translate** sends the clicked word and its sentence to Google Translate, including when you click a word from an imported file. The text is part of the link and may appear in browser history. Opening the word card alone keeps the lookup local.
 
 ## Development
 

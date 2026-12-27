@@ -18,7 +18,6 @@ const paths = {
   replay: "M4 10a8 8 0 1 1 1 7M4 4v6h6",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2",
   speaker: "M3 9h4l5-4v14l-5-4H3ZM16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12",
-  external: "M6 18 18 6M7 6h11v11",
   download: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
   trash: "M3 6h18M9 6V3h6v3m-9 0 1 15h10l1-15m-8 4v7m4-7v7",
 };
@@ -65,7 +64,6 @@ export function link(label, url, cls = "text-link") {
   node.href = url;
   node.rel = "noopener noreferrer";
   node.target = "_blank";
-  node.append(icon("external", 14));
   return node;
 }
 

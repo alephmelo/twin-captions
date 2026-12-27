@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Twin Captions",
   "description": "Two subtitle tracks on YouTube and Netflix. Choose either language, replay lines and study words locally.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "minimum_chrome_version": "119",
   "permissions": [
     "storage"

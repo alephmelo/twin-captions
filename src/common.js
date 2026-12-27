@@ -46,6 +46,7 @@ export function matchChoice(tracks, pref) {
     || pool.find(t => t.kind === pref.kind) || pool.find(t => t.kind !== "auto") || pool[0] || null;
 }
 
+export const sizeRange = { min: 60, max: 170, step: 5 };
 export const defaults = {
   on: false, pair: [null, null], single: false,
   size: 100, bottom: 13, background: 75, tone: "soft", typeface: "geist", reading: "kana",

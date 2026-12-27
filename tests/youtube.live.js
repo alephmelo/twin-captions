@@ -104,6 +104,14 @@ test("Live Brave · Japanese and another supplied language on YouTube, swap and 
   assert.ok(await showsFont(first), "YouTube should render the packaged font.");
   assert.equal(await first.getAttribute("lang"), "pt-BR");
   assert.equal(await second.getAttribute("lang"), "pt-PT");
+  await panel.getByRole("button", { name: "Close panel" }).click();
+  const sizes = () => menu.locator(".caption").evaluateAll(rows => rows.map(row => parseFloat(getComputedStyle(row).fontSize)));
+  const initial = await sizes();
+  await page.keyboard.press("Alt+=");
+  assert.ok((await sizes()).every((size, i) => size > initial[i]));
+  await page.keyboard.press("Alt+0");
+  assert.deepEqual(await sizes(), initial);
+  await open();
   await panel.getByRole("button", { name: "Transcript" }).click();
   await panel.locator(".cue-row small").first().waitFor();
   const distinct = await panel.locator(".cue-row").evaluateAll(rows => rows.filter(row => {

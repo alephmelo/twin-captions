@@ -1,5 +1,5 @@
 import { el, btn, icon, link, control, mark, picker, searchBox, fold } from "./dom.js";
-import { language } from "./common.js";
+import { defaults, language, sizeRange } from "./common.js";
 import { decodeFile } from "./file.js";
 import { MAX_BYTES, timeLabel } from "./cues.js";
 
@@ -25,10 +25,30 @@ function prefRow(label, field) {
   return row;
 }
 
+export function captionSize(send) {
+  const node = el("div", "caption-size");
+  node.setAttribute("role", "group");
+  node.setAttribute("aria-label", "Caption size");
+  const smaller = btn("Decrease caption size", "minus", () => send("size", -1));
+  const reset = btn("Reset caption size", null, () => send("size", 0), "flat");
+  const larger = btn("Increase caption size", "plus", () => send("size", 1));
+  smaller.title = "Decrease caption size (Alt+−)";
+  reset.title = "Reset to " + defaults.size + "% (Alt+0)";
+  larger.title = "Increase caption size (Alt+=)";
+  node.append(smaller, reset, larger);
+  return { node, update(size) {
+    smaller.disabled = size <= sizeRange.min;
+    larger.disabled = size >= sizeRange.max;
+    reset.textContent = size + "%";
+    reset.setAttribute("aria-description", "Current size " + size + "%");
+  } };
+}
+
 export class Panel {
   constructor(node, send, close) {
     this.node = node;
     this.send = send;
+    this.size = captionSize(send);
     this.close = close;
     this.tab = "Languages";
     this.selector = -1;
@@ -58,7 +78,9 @@ export class Panel {
     if (!force && !changed && prev && prev.version === state.version) {
       if (this.tab === "Transcript") this.highlight();
       if (this.tab === "Languages" && prev.tracks.length !== state.tracks.length) this.draw();
-      return;
+      if (prev.prefs.size === state.prefs.size) return;
+      if (this.tab === "Languages") this.size.update(state.prefs.size);
+      if (this.tab !== "Settings") return;
     }
     const settings = this.node.querySelector(".settings");
     const focus = settings?.getRootNode().activeElement;
@@ -206,7 +228,9 @@ export class Panel {
         btn(lineName[i] + " later", "plus", () => this.send("offset", { i, n: n + 0.25 })));
       adjustments.append(prefRow(lineName[i], fields));
     }
-    body.append(status, adjustments, this.playback(), this.settingToggle("Pause after each line", "pause"));
+    this.size.update(prefs.size);
+    body.append(status, adjustments, this.playback(), prefRow("Caption size", this.size.node),
+      this.settingToggle("Pause after each line", "pause"));
   }
 
   async import(i, file) {
@@ -289,7 +313,8 @@ export class Panel {
       tone => this.send("prefs", { tone }));
     body.append(prefRow("Subtitle font", typeface), prefRow("Bottom line tone", tone));
     for (const [name, key, min, max, step] of [
-      ["Text size", "size", 60, 170, 5], ["Height", "bottom", 4, 60, 1], ["Background", "background", 0, 100, 5],
+      ["Text size", "size", sizeRange.min, sizeRange.max, sizeRange.step],
+      ["Height", "bottom", 4, 60, 1], ["Background", "background", 0, 100, 5],
     ]) {
       const slider = el("input");
       slider.type = "range";
