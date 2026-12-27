@@ -1,5 +1,5 @@
 import { EVENT, RESULT, movieKey, findVideo, defaults, autoPair, choice, clamp, sizeRange } from "./common.js";
-import { parseTrack, timeline, indexCues, cursor, active } from "./cues.js";
+import { parseTrack, timeline, indexCues, cursor, active, subtitleText } from "./cues.js";
 import { Overlay } from "./overlay.js";
 import { fileLanguage } from "./file.js";
 
@@ -29,23 +29,24 @@ function player(cmd, key, props) {
 }
 
 function line(id = null, offset = 0) { return { id, offset, mode: "idle", cues: [] }; }
-function nativeVisible(visible) {
-  const hidden = document.documentElement.hasAttribute("data-twin-captions");
-  if (visible !== hidden) return;
-  if (visible) document.documentElement.removeAttribute("data-twin-captions");
-  else document.documentElement.setAttribute("data-twin-captions", "active");
-}
-function liveText() {
-  const selector = youtube ? "#movie_player .ytp-caption-segment" :
-    ".player-timedtext-text-container, .watch-video--timed-text-container .player-timedtext > div";
-  return Array.from(document.querySelectorAll(selector), el => el.textContent.trim()).filter(Boolean).join(" ").slice(0, 1000);
+function liveText(container) {
+  if (youtube) {
+    const nodes = document.querySelectorAll("#movie_player .ytp-caption-segment");
+    return Array.from(nodes, el => el.textContent.trim()).filter(Boolean).join(" ").slice(0, 1000);
+  }
+  // Read just one layer of the active player. A combined selector can match
+  // the same dialogue twice, once on the parent and once on its child.
+  let nodes = container.querySelectorAll(".player-timedtext-text-container");
+  if (!nodes.length) nodes = container.querySelectorAll(".player-timedtext");
+  return Array.from(nodes, el => subtitleText(el).trim()).filter(Boolean).join("\n").slice(0, 1000);
 }
 function getContainer(video) {
   if (youtube) return video.closest("#movie_player") || video.parentElement;
   // Netflix's canvas and playback controls can be siblings in separate
   // stacking contexts. Prefer their common watch surface over the nearest layer.
   return video.closest(".watch-video") || video.closest("[data-uia='nf-player-wrapper']") ||
-    video.closest(".watch-video--player-view") || video.closest("[data-uia='video-canvas']") || video.parentElement;
+    video.closest(".watch-video--player-view") || video.closest(".nf-player-container, [data-uia='player']") ||
+    video.closest("[data-uia='video-canvas']") || video.parentElement;
 }
 
 class Session {
@@ -84,6 +85,13 @@ class Session {
   track(i) { return this.tracks.find(t => t.id === this.lines[i]?.id); }
   anchor() { return this.lines.find(l => l.cues.length); }
   inAd() { return youtube && this.overlay.container.classList.contains("ad-showing"); }
+
+  nativeVisible(visible) {
+    const root = youtube ? document.documentElement : this.overlay.container;
+    if (visible !== root.hasAttribute("data-twin-captions")) return;
+    if (visible) root.removeAttribute("data-twin-captions");
+    else root.setAttribute("data-twin-captions", "active");
+  }
 
   async play() {
     if (!youtube && await player("play", this.key)) return;
@@ -156,7 +164,7 @@ class Session {
     if (!this.prefs.on) this.overlay.tokens.clear();
     this.overlay.draw(0, "", "");
     this.overlay.draw(1, "", "");
-    nativeVisible(true);
+    this.nativeVisible(true);
   }
 
   async load(retry = false) {
@@ -343,7 +351,7 @@ class Session {
     const { video, overlay } = this;
     const ad = this.inAd();
     if (overlay.lines.hidden !== ad) overlay.lines.hidden = ad;
-    if (ad) { this.lastTime = -1; nativeVisible(true); return; }
+    if (ad) { this.lastTime = -1; this.nativeVisible(true); return; }
     const anchor = this.anchor();
     let time = video.currentTime;
     if (!youtube && anchor) {
@@ -388,13 +396,13 @@ class Session {
     this.lastTime = time;
     let liveMissing = false;
     for (const [i, l] of this.lines.entries()) {
-      const content = l.mode === "live" ? liveText() : active(l.cues, time - l.offset).map(c => c.text).join("\n");
+      const content = l.mode === "live" ? liveText(overlay.container) : active(l.cues, time - l.offset).map(c => c.text).join("\n");
       if (l.mode === "live" && content && !l.hasLive) { l.hasLive = true; this.notify(); }
       if (l.mode === "live" && !l.hasLive) liveMissing = true;
       this.visible[i] = content;
       overlay.draw(i, content, this.track(i)?.lang);
     }
-    nativeVisible(!anchor && !this.visible.some(Boolean));
+    this.nativeVisible(!anchor && !this.visible.some(Boolean));
     if (liveMissing && !this.error && !video.paused && performance.now() - this.liveSince > 12000) {
       this.error = "Waiting for player captions. Try CC or import a file.";
       this.notify();
@@ -410,7 +418,7 @@ class Session {
     clearTimeout(this.clockTimer);
     if (this.alignClock) this.video.removeEventListener("timeupdate", this.alignClock);
     this.overlay.remove();
-    nativeVisible(true);
+    this.nativeVisible(true);
     player("off", this.key);
   }
 }

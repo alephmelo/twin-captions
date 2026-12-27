@@ -264,6 +264,43 @@ test("Netflix · use the episode clock for both lines, seeks, timing changes and
   assert.ok(onset >= 6 && onset < 6.18, "Render the next cue from the video clock between session updates.");
 });
 
+test("Netflix · keep the watch player active when a preview and a hidden episode load", async t => {
+  const { page, menu } = await use(t, netflix);
+  await toggle(menu);
+  await click(menu, "Close panel");
+  await caption(menu, 0, texts.en[0]);
+  await menu.getByText("cat", { exact: true }).click();
+  await menu.locator(".lookup").waitFor();
+  await page.evaluate(() => {
+    const watch = document.querySelector(".watch-video");
+    const old = document.createElement("div");
+    old.dataset.uia = "nf-player-wrapper";
+    old.style.cssText = "position:absolute;inset:0;pointer-events:none";
+    old.innerHTML = '<div data-uia="player"><div id="303"><video muted></video></div></div>';
+    watch.after(old);
+    window.netflix.player = { MediaSession: { lastPlayingPlayer: {
+      getMovieId: () => 303, getCurrentTime: () => 6800, seek() { window.movedPreview = true; },
+    } } };
+    const preload = document.createElement("div");
+    preload.className = "watch-video--player-view";
+    preload.style.visibility = "hidden";
+    preload.innerHTML = '<div id="202"><video muted></video></div>';
+    watch.before(preload);
+    preload.querySelector("video").dispatchEvent(new Event("loadedmetadata"));
+  });
+  assert.equal(await menu.evaluate(n => n.parentElement.className), "watch-video");
+  assert.ok(await menu.locator(".lookup").isVisible(), "A preload must not interrupt study.");
+  await click(menu, "Close word");
+  await page.keyboard.press("Alt+ArrowRight");
+  await caption(menu, 0, texts.en[1]);
+  await page.locator(".watch-video video").evaluate(v => v.pause());
+  assert.ok(!await page.evaluate(() => window.movedPreview));
+  await page.evaluate(() => window.nextEpisode());
+  await caption(menu, 0, "Episode 2 · " + texts.en[0]);
+  await menu.getByText("fish", { exact: true }).click();
+  await menu.locator(".lookup").getByText("fish", { exact: true }).waitFor();
+});
+
 test("Netflix · mixed TTML/VTT, two regional tracks, sync, transcript seeking and episode prefetch", async t => {
   const { page, menu, requests, open } = await use(t, netflix);
   await toggle(menu);
@@ -374,6 +411,50 @@ test("Netflix · subtitle links delivered on selection, forced labels and exact 
   await click(menu, "Back");
   await toggle(menu);
   assert.equal(await page.evaluate(() => window.selectedLanguage()), "off");
+});
+
+test("Netflix · turn only the current player's native lines into clickable words", async t => {
+  const { page, menu, open } = await use(t, netflix, function liveSubtitles() {
+    const native = document.querySelector(".player-timedtext");
+    const wrapper = document.createElement("div");
+    wrapper.className = "watch-video--timed-text-container";
+    native.before(wrapper);
+    wrapper.append(native);
+    const preview = document.createElement("div");
+    preview.dataset.uia = "nf-player-wrapper";
+    preview.innerHTML = '<div class="player-timedtext"><div class="player-timedtext-text-container">Unrelated preview</div></div>';
+    document.body.append(preview);
+    const off = { isNoneTrack: true, trackId: "off" };
+    const english = { trackId: "en", bcp47: "en" };
+    let active = off;
+    const session = {
+      getMovieId: () => 101,
+      getTimedTextTrackList: () => [off, english],
+      getTimedTextTrack: () => active,
+      setTimedTextTrack(track) {
+        active = track;
+        native.innerHTML = track.isNoneTrack ? "" :
+          '<div><div class="player-timedtext-text-container"><span>The cat</span><br><span>eats fish.</span></div></div>';
+      },
+    };
+    window.netflix = { player: { MediaSession: { lastPlayingPlayer: session } } };
+  });
+  await toggle(menu);
+  const top = menu.locator(".caption").first();
+  await top.locator(".word").first().waitFor();
+  assert.equal(await top.innerText(), "The cat\neats fish.");
+  assert.equal(await page.locator("main .player-timedtext").isVisible(), false);
+  assert.equal(await page.getByText("Unrelated preview").isVisible(), true);
+  await click(menu, "Close panel");
+  await top.getByText("eats", { exact: true }).click();
+  await menu.locator(".lookup").getByText("eats", { exact: true }).waitFor();
+  await click(menu, "Close word");
+  await page.locator("main .player-timedtext").evaluate(n => { n.innerHTML = "<div>Another line.</div>"; });
+  await caption(menu, 0, "Another line.");
+  await open();
+  await toggle(menu);
+  await page.waitForFunction(() => window.netflix.player.MediaSession.lastPlayingPlayer.getTimedTextTrack().isNoneTrack);
+  assert.equal(await page.locator("main").getAttribute("data-twin-captions"), null);
 });
 
 test("Native TextTracks · respect the original browser modes and leave a new route alone", async t => {

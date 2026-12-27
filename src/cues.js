@@ -119,11 +119,13 @@ function fromAss(source) {
   return cues;
 }
 
-function xmlText(node) {
+// Both TTML files and Netflix's rendered captions can split words across
+// nested spans and use an explicit break between adjacent lines.
+export function subtitleText(node) {
   if (node.nodeType === 3 || node.nodeType === 4) return node.nodeValue;
   if (node.localName === "br") return "\n";
   if (node.localName === "rt" || node.getAttribute?.("tts:ruby") === "text") return "";
-  return Array.from(node.childNodes, xmlText).join("");
+  return Array.from(node.childNodes, subtitleText).join("");
 }
 
 function fromXml(source) {
@@ -140,7 +142,7 @@ function fromXml(source) {
     const start = ms ? Number(node.getAttribute("t")) / 1000 : stamp(node.getAttribute("begin") ?? node.getAttribute("start"));
     const end = node.hasAttribute("end") ? stamp(node.getAttribute("end"))
       : start + (ms ? Number(node.getAttribute("d")) / 1000 : stamp(node.getAttribute("dur")));
-    cues.push({ start, end, text: xmlText(node) });
+    cues.push({ start, end, text: subtitleText(node) });
   }
   return cues;
 }

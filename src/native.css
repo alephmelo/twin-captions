@@ -1,9 +1,8 @@
 html[data-twin-captions="active"] #movie_player .ytp-caption-window-container,
 html[data-twin-captions="active"] #movie_player .caption-window,
-html[data-twin-captions="active"] [data-uia="nf-player-wrapper"] .player-timedtext,
-html[data-twin-captions="active"] .watch-video .player-timedtext,
-html[data-twin-captions="active"] .watch-video--player-view .player-timedtext,
-html[data-twin-captions="active"] .watch-video--timed-text-container {
+[data-twin-captions="active"] .player-timedtext,
+[data-twin-captions="active"] .player-timedtext-text-container,
+[data-twin-captions="active"] .watch-video--timed-text-container {
   visibility: hidden !important;
   pointer-events: none !important;
 }

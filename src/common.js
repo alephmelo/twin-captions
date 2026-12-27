@@ -72,8 +72,23 @@ function expandedPreview() {
   return document.querySelector("[data-uia='nf-player-wrapper'] [data-uia='player'] video");
 }
 
+function byArea(a, b) {
+  return b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight;
+}
+
 export function findVideo() {
-  const primary = expandedPreview() || document.querySelector("#movie_player video.html5-main-video, .watch-video--player-view video, [data-uia='video-canvas'] video");
-  if (primary) return primary;
-  return [...document.querySelectorAll("video")].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+  if (location.hostname !== "www.netflix.com") {
+    return document.querySelector("#movie_player video.html5-main-video") || [...document.querySelectorAll("video")].sort(byArea)[0];
+  }
+  const id = location.pathname.match(/\/watch\/(\d+)/)?.[1];
+  if (!id) return expandedPreview();
+  // Netflix can leave a trailer mounted and preload a hidden episode. Even
+  // when its ID matches the new URL, a hidden player can't host word clicks.
+  const videos = [...document.querySelectorAll("video")]
+    .filter(v => v.clientWidth && v.clientHeight && v.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+    .sort(byArea);
+  return videos.find(v => v.closest('[id="' + id + '"]'))
+    || videos.find(v => v.closest(".watch-video, .watch-video--player-view"))
+    || videos.find(v => v.closest("[data-uia='video-canvas']"))
+    || videos.find(v => !v.closest("[data-uia='nf-player-wrapper']") || !/^\d+$/.test(v.parentElement.id));
 }
