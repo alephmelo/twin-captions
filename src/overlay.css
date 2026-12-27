@@ -20,7 +20,8 @@
 }
 .subtitles {
   --tone: #dedede;
-  position: absolute; bottom: var(--bottom); inset-inline: 0; margin-inline: auto; max-width: var(--width);
+  position: absolute; inset-inline: 0; margin-inline: auto; max-width: var(--width);
+  bottom: clamp(2%, var(--bottom), calc(98% - var(--text-height, 0px)));
   display: flex; flex-direction: column;
   align-items: center; gap: .15em; color: #fff; font-size: var(--size); user-select: text;
   text-align: center; text-shadow: 0 1px 3px #000a, 0 0 2px #0005;

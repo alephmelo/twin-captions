@@ -101,8 +101,16 @@ export class Overlay {
     }, { signal, capture: true });
     video.addEventListener("play", () => { this.closeWord(false); this.updateHint(); }, { signal });
     video.addEventListener("pause", () => this.updateHint(), { signal });
-    this.resize = new ResizeObserver(() => { this.fitVideo(); this.style(); });
+    this.resize = new ResizeObserver(entries => {
+      if (entries.some(entry => entry.target !== this.lines)) {
+        this.fitVideo();
+        this.style();
+      }
+      // The available space also changes with the player menu and late fonts.
+      this.queueFit();
+    });
     this.resize.observe(video);
+    this.resize.observe(this.lines);
     if (location.hostname === "www.netflix.com") this.resize.observe(this.host);
     this.style();
     this.showButton();
@@ -136,6 +144,31 @@ export class Overlay {
     const inset = [(video.top - box.top) / box.height, (box.right - video.right) / box.width,
       (box.bottom - video.bottom) / box.height, (video.left - box.left) / box.width];
     this.ui.style.inset = inset.map(value => Math.max(0, value * 100) + "%").join(" ");
+  }
+
+  queueFit() {
+    if (this.fitFrame || this.lines.hidden) return;
+    this.fitFrame = requestAnimationFrame(() => {
+      this.fitFrame = null;
+      const { lines, ui } = this;
+      const limit = ui.clientHeight * .96;
+      if (!limit || lines.hidden) return;
+      // Always start a new cue at the requested size. Only an exceptionally
+      // tall block needs smaller type after using the space below it.
+      lines.style.removeProperty("font-size");
+      if (lines.offsetHeight > limit) {
+        let low = 1, high = parseFloat(getComputedStyle(lines).fontSize);
+        while (high - low > .5) {
+          const size = (low + high) / 2;
+          lines.style.fontSize = size + "px";
+          if (lines.offsetHeight > limit) high = size;
+          else low = size;
+        }
+        lines.style.fontSize = low + "px";
+      }
+      lines.style.setProperty("--text-height", lines.offsetHeight + "px");
+      if (!this.card.hidden) this.positionWord();
+    });
   }
 
   showButton() {
@@ -199,7 +232,6 @@ export class Overlay {
       this.updateHover(this.lines.matches(":hover"));
     }
     this.updateHint();
-    if (!this.card.hidden) this.positionWord();
   }
 
   updateHint() {
@@ -212,6 +244,7 @@ export class Overlay {
     const hidden = mask && !!this.bottomText && !this.revealed;
     this.hint.hidden = !hidden;
     this.rows[1].hidden = hidden;
+    this.queueFit();
   }
 
   reveal() {
@@ -228,6 +261,7 @@ export class Overlay {
     const signature = [text, lang, reading].join("\u0000");
     if (this.last[index] === signature) return;
     this.last[index] = signature;
+    this.queueFit();
     if (index === 1 && this.bottomText !== text) {
       this.bottomText = text;
       this.revealed = false;
@@ -244,7 +278,7 @@ export class Overlay {
         if (!Array.isArray(tokens) || !this.host.isConnected) return;
         this.tokens.set(text, tokens);
         if (this.tokens.size > 160) this.tokens.delete(this.tokens.keys().next().value);
-        if (this.last[index] === signature) draw(tokens);
+        if (this.last[index] === signature) { draw(tokens); this.queueFit(); }
       });
     }
   }
@@ -316,6 +350,7 @@ export class Overlay {
   remove() {
     this.controller.abort();
     this.resize.disconnect();
+    cancelAnimationFrame(this.fitFrame);
     clearTimeout(this.hideTimer);
     clearTimeout(this.toastTimer);
     this.host.remove();

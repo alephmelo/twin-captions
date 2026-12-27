@@ -1321,6 +1321,49 @@ test("Settings · rewrap both languages at a live video width and restore the or
   assert.deepEqual(await lineCounts(), [2, 2]);
 });
 
+test("Settings · a tall wrapped pair fits the picture, then the next cue regains the chosen size and height", async t => {
+  const { page, menu, popup } = await use(t, youtube, function longDialogue() {
+    const video = document.querySelector("video");
+    const de = video.addTextTrack("subtitles", "German", "de");
+    de.mode = "showing";
+    de.addCue(new VTTCue(0, 3, "Treffen wir uns morgen mit allen anderen an der alten Brücke beim Bahnhof?"));
+    de.addCue(new VTTCue(3, 5, "Ja."));
+    const en = video.addTextTrack("subtitles", "English", "en");
+    en.mode = "hidden";
+    en.addCue(new VTTCue(0, 3, "Shall we meet everyone at the old bridge near the station tomorrow?"));
+    en.addCue(new VTTCue(3, 5, "Yes."));
+  });
+  await toggle(menu);
+  await caption(menu, 1, "station");
+  await click(menu, "Close panel");
+  await page.bringToFront();
+  await popup.reload();
+  await click(popup, "Settings");
+  const slider = name => popup.getByRole("slider", { name });
+  await slider("Caption width").press("Home");
+  await slider("Text size").press("End");
+  await slider("Height").press("End");
+  const video = page.locator("video");
+  await video.evaluate(v => { v.parentElement.style.cssText = "width:640px;height:360px"; });
+  await page.waitForFunction(() => {
+    const video = document.querySelector("video").getBoundingClientRect();
+    const lines = document.querySelector("twin-captions-player").shadowRoot.querySelector(".subtitles");
+    const box = lines.getBoundingClientRect();
+    return Math.abs(box.width - video.width * .3) < 1 && box.top >= video.top && box.bottom <= video.bottom;
+  });
+  assert.equal(await slider("Text size").inputValue(), "170");
+  assert.equal(await slider("Height").inputValue(), "60");
+  await video.evaluate(v => { v.currentTime = 3.5; });
+  await caption(menu, 1, "Yes.");
+  await page.waitForFunction(() => {
+    const video = document.querySelector("video").getBoundingClientRect();
+    const lines = document.querySelector("twin-captions-player").shadowRoot.querySelector(".subtitles");
+    const size = parseFloat(getComputedStyle(lines).fontSize);
+    return Math.abs(size - video.width * .031 * 1.7) < .02 &&
+      Math.abs(lines.getBoundingClientRect().bottom - video.top - video.height * .4) < 1;
+  });
+});
+
 test("Settings · size, height and opacity preview on the current frame throughout a drag", async t => {
   const { page, menu, popup, requests } = await use(t, netflix, stationTracks);
   await toggle(menu);
