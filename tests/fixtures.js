@@ -83,17 +83,23 @@ function nfPlayer() {
   window.controlClicks = 0;
   controls.addEventListener("click", () => { window.controlClicks++; });
   const langs = ["en", "ja", "ar", "pt-BR", "pt-PT", "de"];
+  window.mediaLead = 0;
+  window.playbackCalls = [];
+  // Like the public player, report a new position only on timeupdate.
+  let position = video.currentTime;
+  video.addEventListener("timeupdate", () => { position = video.currentTime; });
   const off = { isNoneTrack: true, trackId: "off" };
   let current = off;
   let native = [];
   const session = {
     getMovieId: () => location.pathname.split("/").pop(),
-    play() { return video.play(); },
-    pause() { video.pause(); },
+    getCurrentTime: () => Math.round(position * 1000) - window.mediaLead,
+    play() { window.playbackCalls.push("play"); return video.play(); },
+    pause() { window.playbackCalls.push("pause"); video.pause(); },
     getTimedTextTrackList: () => native,
     getTimedTextTrack: () => current,
     setTimedTextTrack(t) { current = t; },
-    seek(ms) { video.currentTime = ms / 1000; },
+    seek(ms) { video.currentTime = (ms + window.mediaLead) / 1000; },
   };
   window.netflix = { appContext: { state: { playerApp: { getAPI: () => ({
     videoPlayer: { getAllPlayerSessionIds: () => [1], getVideoPlayerBySessionId: () => session },

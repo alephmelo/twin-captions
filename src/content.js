@@ -65,6 +65,17 @@ class Session {
     this.index = -1;
     this.lastTime = -1;
     this.overlay = new Overlay(this, video, getContainer(video));
+    this.clockDelta = 0;
+    if (!youtube) {
+      // Netflix refreshes its episode clock on timeupdate. Read it after the
+      // player's listeners, then follow the smooth media clock between events.
+      this.alignClock = () => {
+        if (!this.anchor()) return;
+        clearTimeout(this.clockTimer);
+        this.clockTimer = setTimeout(() => this.tick(true), 0);
+      };
+      video.addEventListener("timeupdate", this.alignClock);
+    }
     this.tickTimer = setInterval(() => this.tick(), 60);
     this.nextCheck = 0;
     this.refresh();
@@ -73,6 +84,16 @@ class Session {
   track(i) { return this.tracks.find(t => t.id === this.lines[i]?.id); }
   anchor() { return this.lines.find(l => l.cues.length); }
   inAd() { return youtube && this.overlay.container.classList.contains("ad-showing"); }
+
+  async play() {
+    if (!youtube && await player("play", this.key)) return;
+    if (!this.done) this.video.play().catch(() => {});
+  }
+
+  async pause() {
+    if (!youtube && await player("pause", this.key)) return;
+    if (!this.done) this.video.pause();
+  }
 
   status() {
     return {
@@ -273,7 +294,7 @@ class Session {
       this.overlay.message(this.error);
       return;
     }
-    if (play && !this.done) this.video.play().catch(() => {});
+    if (play && !this.done) this.play();
     this.tick();
   }
 
@@ -315,7 +336,7 @@ class Session {
     return this.status();
   }
 
-  tick() {
+  async tick(align = false) {
     if (!this.prefs.on || this.done) return;
     if (this.waitingForVideo && !this.inAd()) { this.refresh(true); return; }
     if (this.loading) return;
@@ -323,8 +344,27 @@ class Session {
     const ad = this.inAd();
     if (overlay.lines.hidden !== ad) overlay.lines.hidden = ad;
     if (ad) { this.lastTime = -1; nativeVisible(true); return; }
-    const time = video.currentTime;
     const anchor = this.anchor();
+    let time = video.currentTime;
+    if (!youtube && anchor) {
+      if (this.readingClock || video.seeking) return;
+      const now = performance.now();
+      if (align || !this.nextClockCheck || (video.paused && (time !== this.mediaTime || now >= this.nextClockCheck))) {
+        const generation = this.generation;
+        this.readingClock = true;
+        this.mediaTime = time;
+        this.nextClockCheck = now + 500;
+        const position = await player("time", this.key);
+        this.readingClock = false;
+        if (this.done || video.seeking || generation !== this.generation) return;
+        const delta = Number.isFinite(position) ? position - time : 0;
+        // An initial read mid-playback can be one player update behind.
+        // Ignore small differences until a matching timeupdate or pause.
+        const tolerance = align || video.paused ? .01 : .5;
+        this.clockDelta = Math.abs(delta) > tolerance ? delta : 0;
+      }
+      time += this.clockDelta;
+    }
     const index = anchor ? cursor(anchor.cues, time - anchor.offset) : -1;
     const before = this.index;
     if (time === this.lastTime && !this.lines.some(l => l.mode === "live")) return;
@@ -335,7 +375,7 @@ class Session {
       if (this.lastTime < end && time >= end - .02) {
         if (this.loop >= 0) { this.jump(this.loop); return; }
         if (this.prefs.pause && end !== this.pausedEnd) {
-          video.pause();
+          this.pause();
           this.lastTime = -1;
           // Hold the just-finished line on screen while the user studies it.
           player("seek", this.key, { value: Math.max(previous.start + anchor.offset, end - .07, 0) });
@@ -367,6 +407,8 @@ class Session {
     if (this.sizeTimer) this.persist();
     this.done = true;
     clearInterval(this.tickTimer);
+    clearTimeout(this.clockTimer);
+    if (this.alignClock) this.video.removeEventListener("timeupdate", this.alignClock);
     this.overlay.remove();
     nativeVisible(true);
     player("off", this.key);

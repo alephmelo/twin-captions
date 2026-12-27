@@ -186,6 +186,7 @@ test("Netflix · click both caption lines above watch controls, look up a word a
   await lookup.getByText("Saved", { exact: true }).waitFor();
   await click(menu, "Close word");
   await page.waitForFunction(() => !document.querySelector("video").paused);
+  assert.deepEqual(await page.evaluate(() => window.playbackCalls), ["pause", "play"]);
   await open();
   await click(menu, "Close panel");
   assert.equal(await page.evaluate(() => window.controlClicks), 0);
@@ -199,6 +200,68 @@ test("Netflix · click both caption lines above watch controls, look up a word a
   await click(menu, "Close word");
   await cat.click();
   await lookup.getByText("cat", { exact: true }).waitFor();
+});
+
+test("Netflix · use the episode clock for both lines, seeks, timing changes and replay", async t => {
+  const { page, menu } = await use(t, netflix);
+  const video = page.locator("video");
+  await video.evaluate(v => { window.mediaLead = 3000; v.currentTime = 3.2; });
+  await toggle(menu);
+  await menu.locator(".caption").first().locator(".word").first().waitFor();
+  assert.equal(await menu.locator(".caption").first().innerText(), texts.en[0]);
+  await word(menu, 1, "猫");
+  await click(menu, "Transcript");
+  await menu.locator(".cue-row.current").filter({ hasText: "fish" }).waitFor();
+  await menu.locator(".cue-row").filter({ hasText: "quiet" }).click();
+  await video.evaluate(v => v.pause());
+  await caption(menu, 0, texts.en[1]);
+  await word(menu, 1, "朝");
+  assert.ok(await video.evaluate(v => v.currentTime >= 6 && v.currentTime < 6.5));
+  await video.evaluate(v => { v.currentTime = 6.1; });
+  await click(menu, "Languages");
+  await click(menu, "Adjust timing");
+  await click(menu, "Top line later");
+  await caption(menu, 0, texts.en[0]);
+  await word(menu, 1, "朝");
+  await click(menu, "+0.25 s");
+  await caption(menu, 0, texts.en[1]);
+  await click(menu, "Replay line");
+  await video.evaluate(v => v.pause());
+  assert.ok(await video.evaluate(v => v.currentTime >= 6 && v.currentTime < 6.5));
+  // Use the media element while the session's clock is unavailable, then
+  // recover even if the player is still paused at the same media position.
+  await video.evaluate(v => { window.mediaLead = NaN; v.currentTime = 6.4; });
+  await caption(menu, 0, texts.en[2]);
+  await word(menu, 1, "東京");
+  await video.evaluate(() => { window.mediaLead = 3000; });
+  await caption(menu, 0, texts.en[1]);
+  await video.evaluate(v => { v.currentTime = 3.4; });
+  await caption(menu, 0, texts.en[0]);
+  await word(menu, 1, "猫");
+  // Start just before the boundary. The next clock update from the player
+  // won't arrive for about 250 ms, but the next cue must appear in between.
+  await video.evaluate(async v => {
+    v.currentTime = 5.94;
+    await new Promise(resolve => v.addEventListener("seeked", resolve, { once: true }));
+  });
+  const onset = await menu.evaluate(async (host, expected) => {
+    const row = host.shadowRoot.querySelector(".caption");
+    const video = document.querySelector("video");
+    const changed = new Promise(resolve => {
+      const observer = new MutationObserver(() => {
+        if (row.innerText !== expected) return;
+        observer.disconnect();
+        resolve(video.currentTime);
+      });
+      observer.observe(row, { childList: true });
+      video.addEventListener("timeupdate", () => resolve(-1), { once: true });
+    });
+    await video.play();
+    const time = await changed;
+    video.pause();
+    return time;
+  }, texts.en[1]);
+  assert.ok(onset >= 6 && onset < 6.18, "Render the next cue from the video clock between session updates.");
 });
 
 test("Netflix · mixed TTML/VTT, two regional tracks, sync, transcript seeking and episode prefetch", async t => {

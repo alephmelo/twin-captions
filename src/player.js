@@ -127,6 +127,18 @@ function cancel() {
 async function request({ cmd, key, ids, value, retry }) {
   if (cmd === "off") { cancel(); return true; }
   if (!key || key !== movieKey()) return null;
+  if (!youtube && cmd === "time") {
+    // Netflix seek() and its timed text share a title-relative millisecond
+    // timeline. The underlying media element can have a different origin.
+    const ms = netflixPlayer()?.getCurrentTime?.();
+    return Number.isFinite(ms) && ms >= 0 ? ms / 1000 : null;
+  }
+  if (!youtube && (cmd === "pause" || cmd === "play")) {
+    const session = netflixPlayer();
+    if (typeof session?.[cmd] !== "function") return false;
+    await session[cmd]();
+    return true;
+  }
   if (cmd === "list") {
     return listTracks(key).map(({ id, lang, kind, label, variant, preferred, urls, html, native }) => ({
       id, lang, kind, label, variant, preferred, hasText: !!(urls?.length || html), canSelect: !!native || youtube,

@@ -99,10 +99,10 @@ export class Overlay {
       if (token) this.lookup(this.rows.indexOf(event.target.closest(".caption")), token);
     });
     this.lines.addEventListener("pointerenter", () => {
-      if (app.prefs.hover && !video.paused) { this.hoverPaused = true; video.pause(); }
+      if (app.prefs.hover && !video.paused) { this.hoverPaused = true; app.pause(); }
     });
     this.lines.addEventListener("pointerleave", () => {
-      if (this.hoverPaused && this.card.hidden && video.paused) video.play().catch(() => {});
+      if (this.hoverPaused && this.card.hidden && video.paused) app.play();
       this.hoverPaused = false;
     });
     this.container.addEventListener("pointermove", () => this.showButton(), { signal });
@@ -214,7 +214,7 @@ export class Overlay {
     if (this.card.hidden) return;
     this.card.hidden = true;
     this.card.replaceChildren();
-    if (resume && this.resume && this.video.paused) this.video.play().catch(() => {});
+    if (resume && this.resume && this.video.paused) this.app.play();
     this.resume = false;
   }
 
@@ -225,7 +225,7 @@ export class Overlay {
     const { word, lemma = word, reading, roman, meaning } = token;
     const line = app.visible[i], other = app.visible[1 - i];
     this.resume = this.resume || this.hoverPaused || !video.paused;
-    video.pause();
+    if (!video.paused) app.pause();
     this.closePanel();
     const header = el("div", "lookup-head");
     const title = el("strong", "", word);
