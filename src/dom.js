@@ -95,7 +95,7 @@ export function picker(label, options, value, onChange) {
   select.setAttribute("aria-label", label);
   for (const [id, text] of options) select.append(new Option(text, id));
   select.value = String(value);
-  select.addEventListener("change", () => onChange(select.value));
+  select.addEventListener("input", () => onChange(select.value));
   return select;
 }
 

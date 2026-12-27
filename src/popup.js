@@ -10,7 +10,7 @@ let target;
 async function send(cmd, value) {
   if (!target) return;
   const result = await chrome.tabs.sendMessage(target, { cmd, value }).catch(() => null);
-  if (cmd === "transcript") return result;
+  if (cmd === "transcript" || cmd === "adjust") return result;
   if (result?.prefs) panel.update(result, cmd !== "status" && cmd !== "size");
   else if (panel.state || !panel.node.firstChild) panel.empty();
   return result;

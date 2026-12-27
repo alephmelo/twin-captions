@@ -148,3 +148,13 @@
 @container (min-width: 551px) and (max-height: 531px) {
   .netflix-preview:has(.player-panel:not([hidden])) .subtitles { inset-inline-end: 397px }
 }
+
+/* While dragging, preview the same caption layout as with the menu closed.
+   Keep the active row exactly where the pointer picked it up. */
+.player-panel:has(.slider input:active) { visibility: hidden }
+.player-panel .pref-row:has(.slider input:active) {
+  visibility: visible; background: var(--bg); border-color: transparent; border-radius: 6px;
+  margin-inline: -7px; padding-inline: 7px;
+  box-shadow: 0 0 0 6px var(--bg), 0 4px 18px #0006;
+}
+.app:has(.player-panel .slider input:active) .subtitles { visibility: visible; inset-inline: 3% }

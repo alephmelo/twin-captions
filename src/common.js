@@ -46,7 +46,11 @@ export function matchChoice(tracks, pref) {
     || pool.find(t => t.kind === pref.kind) || pool.find(t => t.kind !== "auto") || pool[0] || null;
 }
 
-export const sizeRange = { min: 60, max: 170, step: 5 };
+export const sliders = {
+  size: { label: "Text size", min: 60, max: 170, step: 5 },
+  bottom: { label: "Height", min: 4, max: 60, step: 1 },
+  background: { label: "Background", min: 0, max: 100, step: 5 },
+};
 export const defaults = {
   on: false, pair: [null, null], single: false,
   size: 100, bottom: 13, background: 75, tone: "soft", typeface: "sans", interfaceFont: "mixed", reading: "kana",

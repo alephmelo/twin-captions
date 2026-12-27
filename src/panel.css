@@ -133,7 +133,8 @@ kbd { font: inherit; line-height: 1.3; padding: 2px 5px; border: 1px solid var(-
 .timing { margin-bottom: 10px; border-block: 1px solid var(--border) }
 .timing .pref-row { min-height: 37px }
 .slider { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px }
-.slider span { min-width: 39px; text-align: right }
+.slider-value { min-width: 39px; height: 28px; justify-content: flex-end; border-radius: 4px }
+.slider-value:hover, .slider-value:focus-visible { color: var(--ink); text-decoration: underline; text-underline-offset: 3px }
 .slider input {
   appearance: none; width: 123px; height: 24px;
   background: linear-gradient(to right, #ddd var(--fill), #484848 var(--fill)) center / 100% 3px no-repeat;

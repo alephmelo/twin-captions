@@ -1,5 +1,5 @@
 import { el, btn, icon, link, control, mark, picker, searchBox, fold } from "./dom.js";
-import { defaults, language, sizeRange } from "./common.js";
+import { defaults, language, sliders } from "./common.js";
 import { decodeFile } from "./file.js";
 import { MAX_BYTES, timeLabel } from "./cues.js";
 import { sendMessage } from "./runtime.js";
@@ -38,8 +38,8 @@ export function captionSize(send) {
   larger.title = "Increase caption size (Alt+=)";
   node.append(smaller, reset, larger);
   return { node, update(size) {
-    smaller.disabled = size <= sizeRange.min;
-    larger.disabled = size >= sizeRange.max;
+    smaller.disabled = size <= sliders.size.min;
+    larger.disabled = size >= sliders.size.max;
     reset.textContent = size + "%";
     reset.setAttribute("aria-description", "Current size " + size + "%");
   } };
@@ -50,6 +50,7 @@ export class Panel {
     this.node = node;
     this.send = send;
     this.size = captionSize(send);
+    this.settingsFields = new Map();
     this.close = close;
     this.tab = "Languages";
     this.selector = -1;
@@ -77,26 +78,26 @@ export class Panel {
     }
     this.state = state;
     if (this.selector !== -1) return;
+    // Keep the native slider or picker alive through player updates and
+    // popup polling, including when a track finishes loading mid-drag.
+    if (!changed && prev && this.tab === "Settings") {
+      for (const [key, update] of this.settingsFields) {
+        if (state.prefs[key] !== prev.prefs[key]) update(state.prefs[key]);
+      }
+      return;
+    }
     if (!force && !changed && prev && prev.version === state.version) {
       if (this.tab === "Transcript") this.highlight();
       if (this.tab === "Languages" && prev.tracks.length !== state.tracks.length) this.draw();
-      if (prev.prefs.size === state.prefs.size) return;
-      if (this.tab === "Languages") this.size.update(state.prefs.size);
-      if (this.tab !== "Settings") return;
+      if (this.tab === "Languages" && prev.prefs.size !== state.prefs.size) this.size.update(state.prefs.size);
+      return;
     }
-    const settings = this.node.querySelector(".settings");
-    const focus = settings?.getRootNode().activeElement;
-    const label = settings?.contains(focus) && focus.getAttribute("aria-label");
-    const scrollTop = settings?.scrollTop;
     this.draw();
-    if (settings && this.tab === "Settings") {
-      this.node.querySelector(".settings").scrollTop = scrollTop;
-      if (label) this.node.querySelector('[aria-label="' + CSS.escape(label) + '"]')?.focus({ preventScroll: true });
-    }
   }
 
   empty() {
     this.state = null;
+    this.settingsFields.clear();
     this.key = "";
     const header = this.header();
     const card = el("div", "start");
@@ -110,7 +111,7 @@ export class Panel {
   header() {
     const header = el("header", "brand");
     header.append(mark(), el("h1", "", "Twin Captions"));
-    if (this.state) header.append(control("Enable Twin Captions", this.state.prefs.on, on => this.send("prefs", { on })));
+    if (this.state) header.append(this.switchControl("Enable Twin Captions", "on", false));
     if (this.close) header.append(
       btn("Saved words", "book", () => sendMessage({ type: "library" }), "icon-button compact-library"),
       btn("Close panel", "close", this.close),
@@ -137,6 +138,7 @@ export class Panel {
   }
 
   draw() {
+    this.settingsFields.clear();
     const nav = el("nav", "tabs");
     for (const name of ["Languages", "Transcript", "Settings"]) {
       const node = btn(name, null, () => { this.tab = name; this.draw(); }, "tab");
@@ -309,47 +311,58 @@ export class Panel {
     input.focus();
   }
 
+  switchControl(label, key, small) {
+    const toggle = control(label, this.state.prefs[key], value => this.send("prefs", { [key]: value }), small);
+    this.settingsFields.set(key, value => toggle.setAttribute("aria-checked", String(value)));
+    return toggle;
+  }
+
   settingToggle(label, key) {
-    return prefRow(label, control(label, this.state.prefs[key], value => this.send("prefs", { [key]: value }), true));
+    return prefRow(label, this.switchControl(label, key, true));
   }
 
   settings(body) {
     body.classList.add("settings");
     const { prefs } = this.state;
     const fonts = [["sans", "Source Sans 3"], ["serif", "Source Serif 4"], ["system", "System"]];
-    const uiFont = picker("Interface font", [["mixed", "Sans + serif"], ...fonts], prefs.interfaceFont,
-      interfaceFont => this.send("prefs", { interfaceFont }));
-    const typeface = picker("Subtitle font", fonts, prefs.typeface,
-      typeface => this.send("prefs", { typeface }));
-    const tone = picker("Bottom line tone", [["white", "White"], ["soft", "Soft white"], ["silver", "Silver"]], prefs.tone,
-      tone => this.send("prefs", { tone }));
-    body.append(prefRow("Interface font", uiFont), prefRow("Subtitle font", typeface), prefRow("Bottom line tone", tone));
-    for (const [name, key, min, max, step] of [
-      ["Text size", "size", sizeRange.min, sizeRange.max, sizeRange.step],
-      ["Height", "bottom", 4, 60, 1], ["Background", "background", 0, 100, 5],
-    ]) {
+    const choice = (label, key, options) => {
+      const field = picker(label, options, prefs[key], value => this.send("prefs", { [key]: value }));
+      this.settingsFields.set(key, value => { field.value = value; });
+      body.append(prefRow(label, field));
+    };
+    choice("Interface font", "interfaceFont", [["mixed", "Sans + serif"], ...fonts]);
+    choice("Subtitle font", "typeface", fonts);
+    choice("Bottom line tone", "tone", [["white", "White"], ["soft", "Soft white"], ["silver", "Silver"]]);
+    for (const [key, { label, min, max, step }] of Object.entries(sliders)) {
       const slider = el("input");
       slider.type = "range";
-      Object.assign(slider, { min, max, step, value: prefs[key] });
-      slider.setAttribute("aria-label", name);
+      Object.assign(slider, { min, max, step });
+      slider.setAttribute("aria-label", label);
       const controls = el("div", "slider");
-      const output = el("span");
-      const showValue = () => {
+      const output = btn("Reset " + label.toLowerCase(), null, () => adjust(defaults[key]), "slider-value");
+      output.title = "Reset to " + defaults[key] + "%";
+      const showValue = value => {
+        slider.value = value;
         output.textContent = slider.value + "%";
+        slider.setAttribute("aria-valuetext", output.textContent);
         slider.style.setProperty("--fill", (slider.valueAsNumber - min) / (max - min) * 100 + "%");
       };
-      showValue();
-      slider.addEventListener("input", showValue);
-      slider.addEventListener("change", () => this.send("prefs", { [key]: Number(slider.value) }));
+      const adjust = value => {
+        showValue(value);
+        this.send("adjust", { [key]: value });
+      };
+      this.settingsFields.set(key, value => {
+        // A popup status request can have left the tab before the latest input.
+        if (!slider.matches(":active")) showValue(value);
+      });
+      showValue(prefs[key]);
+      slider.addEventListener("input", () => adjust(slider.valueAsNumber));
       controls.append(slider, output);
-      body.append(prefRow(name, controls));
+      body.append(prefRow(label, controls));
     }
-    const readings = picker("Japanese readings", [["kana", "Hiragana"], ["roman", "Romaji"], ["off", "Off"]], prefs.reading,
-      reading => this.send("prefs", { reading }));
-    const reveal = picker("Show bottom line", [["always", "Always"], ["pause", "On pause"], ["hint", "On request"]], prefs.reveal,
-      reveal => this.send("prefs", { reveal }));
-    body.append(prefRow("Show bottom line", reveal), prefRow("Japanese readings", readings), this.settingToggle("Pause over subtitles", "hover"),
-      this.settingToggle("Show player button", "controls"));
+    choice("Show bottom line", "reveal", [["always", "Always"], ["pause", "On pause"], ["hint", "On request"]]);
+    choice("Japanese readings", "reading", [["kana", "Hiragana"], ["roman", "Romaji"], ["off", "Off"]]);
+    body.append(this.settingToggle("Pause over subtitles", "hover"), this.settingToggle("Show player button", "controls"));
   }
 
   playback() {

@@ -13,6 +13,24 @@ async function word(menu, index, text) {
 async function caption(menu, index, text) {
   await menu.locator(".caption").nth(index).filter({ hasText: text }).waitFor();
 }
+
+// Inspect the rendered video with the mouse still down. A change listener
+// alone would update the readout during a drag but leave the captions stale.
+async function dragSlider(panel, name, inspect) {
+  const slider = panel.getByRole("slider", { name, exact: true });
+  await slider.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await slider.boundingBox();
+  const { mouse } = slider.page();
+  const move = async fraction => {
+    await mouse.move(x + fraction * width, y + height / 2, { steps: 4 });
+    return Number(await slider.inputValue());
+  };
+  await move(.5);
+  await mouse.down();
+  try { await inspect(move); }
+  finally { await mouse.up(); }
+}
+
 async function use(t, url, custom) {
   const b = await launch();
   t.after(async () => { await b.context.close(); assert.deepEqual(b.errors, []); });
@@ -1229,6 +1247,85 @@ test("YouTube · an automatic caption track can be the source for either or both
   assert.equal(await page.evaluate(() => document.getElementById("movie_player").getOption("captions", "track").languageCode), undefined);
 });
 
+test("Settings · size, height and opacity preview on the current frame throughout a drag", async t => {
+  const { page, menu, popup, requests } = await use(t, netflix, stationTracks);
+  await toggle(menu);
+  await caption(menu, 0, "Fahrkarten");
+  await click(menu, "Settings");
+  const initial = requests.length;
+  const video = await page.locator("video").boundingBox();
+  const sizes = () => menu.locator(".caption").evaluateAll(rows => rows.map(row => parseFloat(getComputedStyle(row).fontSize)));
+  const base = await sizes();
+  await dragSlider(menu, "Text size", async move => {
+    for (const fraction of [.2, .65]) {
+      const size = await move(fraction);
+      assert.ok((await sizes()).every((n, i) => Math.abs(n - base[i] * size / 100) < .02));
+      const area = await menu.locator(".subtitles").boundingBox();
+      assert.ok(Math.abs(area.x + area.width / 2 - video.x - video.width / 2) < 1);
+    }
+  });
+  await click(menu, "Reset text size");
+  assert.deepEqual(await sizes(), base);
+  await dragSlider(menu, "Height", async move => {
+    for (const fraction of [.3, .7]) {
+      const height = await move(fraction);
+      const area = await menu.locator(".subtitles").boundingBox();
+      assert.ok(Math.abs(area.y + area.height - video.y - video.height * (1 - height / 100)) < 1);
+    }
+  });
+  await click(menu, "Close panel");
+  await page.bringToFront();
+  await popup.reload();
+  await click(popup, "Settings");
+  await dragSlider(popup, "Background", async move => {
+    for (const fraction of [.21, .8]) {
+      const opacity = await move(fraction);
+      await page.waitForFunction(alpha => {
+        const rows = document.querySelector("twin-captions-player").shadowRoot.querySelectorAll(".caption");
+        return [...rows].every(row => getComputedStyle(row, "::after").backgroundColor === "rgba(0, 0, 0, " + alpha + ")");
+      }, opacity / 100);
+    }
+  });
+  assert.equal(await page.locator("video").evaluate(v => v.currentTime), 0);
+  assert.equal(requests.length, initial, "Dragging should not reload either subtitle track.");
+});
+
+test("Settings · change visibility, readings and player controls without leaving the same cue", async t => {
+  const { page, menu, popup } = await use(t, youtube);
+  await toggle(menu);
+  await menu.locator(".caption ruby").first().waitFor();
+  await click(menu, "Settings");
+  const reveal = menu.getByLabel("Show bottom line");
+  const readings = menu.getByLabel("Japanese readings");
+  await reveal.selectOption("hint");
+  await page.keyboard.press("Alt+r");
+  await caption(menu, 1, texts.en[0]);
+  await reveal.selectOption("always");
+  await reveal.selectOption("hint");
+  await menu.getByRole("button", { name: "Reveal bottom line" }).waitFor();
+  await reveal.selectOption("always");
+  await caption(menu, 1, texts.en[0]);
+  await readings.selectOption("off");
+  await menu.locator(".caption ruby").first().waitFor({ state: "detached" });
+  await readings.selectOption("roman");
+  await menu.locator(".caption rt").filter({ hasText: "neko" }).first().waitFor();
+  await toggle(menu, "Pause over subtitles");
+  await click(menu, "Close panel");
+  await page.bringToFront();
+  await popup.reload();
+  await click(popup, "Settings");
+  await toggle(popup, "Show player button");
+  await menu.locator(".launcher").waitFor({ state: "hidden" });
+  await toggle(popup, "Show player button");
+  await menu.locator(".launcher").waitFor();
+  const video = page.locator("video");
+  await video.evaluate(v => v.play());
+  await menu.locator(".caption").last().getByText("fish", { exact: true }).hover();
+  await page.waitForFunction(() => document.querySelector("video").paused);
+  await toggle(popup, "Pause over subtitles");
+  await page.waitForFunction(() => !document.querySelector("video").paused);
+});
+
 test("Caption size · both lines scale from the menu, hover controls and popup, and persist", async t => {
   const { page, menu, popup, requests } = await use(t, netflix);
   const sizes = () => menu.locator(".caption").evaluateAll(rows => rows.map(row => parseFloat(getComputedStyle(row).fontSize)));
@@ -1279,7 +1376,7 @@ test("Caption size · both lines scale from the menu, hover controls and popup, 
   await popup.getByText("105%", { exact: true }).waitFor();
   await verify(full, 1.05);
   await click(popup, "Settings");
-  assert.equal(await popup.getByLabel("Text size").inputValue(), "105");
+  assert.equal(await popup.getByRole("slider", { name: "Text size" }).inputValue(), "105");
 });
 
 test("Caption size · keyboard adjustments, limits, reset and text entry", async t => {
@@ -1319,7 +1416,7 @@ test("Caption size · keyboard adjustments, limits, reset and text entry", async
   await open();
   assert.equal(await percent.innerText(), "165%", "Reload immediately after holding the size shortcut.");
   await click(menu, "Settings");
-  const slider = menu.getByLabel("Text size");
+  const slider = menu.getByRole("slider", { name: "Text size" });
   for (const [key, limit, action] of [["Home", 60, "Decrease"], ["End", 170, "Increase"]]) {
     await slider.press(key);
     await click(menu, "Languages");
@@ -1412,7 +1509,7 @@ test("Appearance · older color settings become grayscale and both local fonts s
   assert.equal(await menu.getByLabel("Interface font").inputValue(), "mixed");
   assert.equal(await menu.getByLabel("Subtitle font").inputValue(), "sans");
   assert.ok(await showsFont(menu.getByLabel("Interface font")));
-  assert.equal(await menu.getByLabel("Text size").inputValue(), "110");
+  assert.equal(await menu.getByRole("slider", { name: "Text size" }).inputValue(), "110");
   assert.equal(await menu.getByLabel("Bottom line tone").inputValue(), "soft");
   await menu.getByLabel("Subtitle font").selectOption("serif");
   await menu.getByLabel("Bottom line tone").selectOption("silver");

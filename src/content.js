@@ -1,4 +1,4 @@
-import { EVENT, RESULT, movieKey, findVideo, defaults, autoPair, choice, clamp, sizeRange } from "./common.js";
+import { EVENT, RESULT, movieKey, findVideo, defaults, autoPair, choice, clamp, sliders } from "./common.js";
 import { parseTrack, timeline, indexCues, cursor, active, matchTiming, subtitleText } from "./cues.js";
 import { Overlay } from "./overlay.js";
 import { fileLanguage } from "./file.js";
@@ -60,6 +60,7 @@ class Session {
     this.key = key;
     this.video = video;
     this.prefs = prefs;
+    this.pendingLayout = {};
     this.tracks = [];
     this.files = new Map();
     this.lines = [line(), line()];
@@ -221,22 +222,24 @@ class Session {
 
   prefsChanged(next, fromStorage = false) {
     const previous = this.prefs;
-    // A previous write can arrive while a held key is still changing the size.
-    if (fromStorage && this.sizeTimer) next = { ...next, size: previous.size };
+    // A storage event can arrive during a drag or while a key is held.
+    // Keep only the local adjustments that have yet to be saved.
+    if (fromStorage && this.saveTimer) next = { ...next, ...this.pendingLayout };
     const changed = previous.single !== next.single || previous.pair.some((p, i) => {
       const current = next.pair[i];
       return p?.lang !== current?.lang || p?.kind !== current?.kind || p?.variant !== current?.variant;
     });
     // chrome.storage may return object keys in a different order.
     const fields = Object.keys(defaults).filter(k => k !== "pair" && next[k] !== previous[k]);
-    if (fromStorage && !changed && !fields.length) return;
+    if (!changed && !fields.length) return;
     this.prefs = next;
-    if (!changed && fields.length === 1 && fields[0] === "size") {
-      // Resize immediately without rebuilding a transcript or closing timing
-      // controls. Save one final value for a burst of key presses.
+    if (!changed && fields.every(key => Object.hasOwn(sliders, key))) {
+      // Reflow the visible text immediately. Leave the focused control,
+      // current transcript and playing tracks in place.
       if (!fromStorage) {
-        clearTimeout(this.sizeTimer);
-        this.sizeTimer = setTimeout(() => this.persist(), 120);
+        for (const key of fields) this.pendingLayout[key] = next[key];
+        clearTimeout(this.saveTimer);
+        this.saveTimer = setTimeout(() => this.persist(), 120);
       }
       this.notify(false);
       return;
@@ -254,8 +257,9 @@ class Session {
   }
 
   persist() {
-    clearTimeout(this.sizeTimer);
-    this.sizeTimer = null;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    this.pendingLayout = {};
     extensionCall(() => chrome.storage.local.set({ prefs: this.prefs })).catch(() => {
       if (!this.done) this.overlay.message("Couldn’t save preferences.");
     });
@@ -351,8 +355,11 @@ class Session {
     if (this.done || !connected()) return null;
     switch (cmd) {
       case "prefs": this.prefsChanged({ ...this.prefs, ...value }); break;
+      case "adjust":
+        this.prefsChanged({ ...this.prefs, ...value });
+        return true; // Avoid sending the track catalog on every drag event.
       case "size": {
-        const { min, max, step } = sizeRange;
+        const { min, max, step } = sliders.size;
         const size = value ? clamp(this.prefs.size + value * step, min, max) : defaults.size;
         if (size !== this.prefs.size) this.prefsChanged({ ...this.prefs, size });
         break;
@@ -473,8 +480,8 @@ class Session {
   dispose() {
     if (this.done) return;
     this.done = true;
-    if (contextSignal.aborted) clearTimeout(this.sizeTimer);
-    else if (this.sizeTimer) this.persist();
+    if (contextSignal.aborted) clearTimeout(this.saveTimer);
+    else if (this.saveTimer) this.persist();
     clearInterval(this.tickTimer);
     clearTimeout(this.clockTimer);
     if (this.alignClock) this.video.removeEventListener("timeupdate", this.alignClock);

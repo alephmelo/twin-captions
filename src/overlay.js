@@ -92,13 +92,8 @@ export class Overlay {
       const token = event.target.closest(".word")?.token;
       if (token) this.lookup(this.rows.indexOf(event.target.closest(".caption")), token);
     });
-    this.lines.addEventListener("pointerenter", () => {
-      if (app.prefs.hover && !video.paused) { this.hoverPaused = true; app.pause(); }
-    });
-    this.lines.addEventListener("pointerleave", () => {
-      if (this.hoverPaused && this.card.hidden && video.paused) app.play();
-      this.hoverPaused = false;
-    });
+    this.lines.addEventListener("pointerenter", () => this.updateHover(true));
+    this.lines.addEventListener("pointerleave", () => this.updateHover(false));
     document.addEventListener("pointerdown", event => {
       if (event.composedPath().includes(this.host)) return;
       this.closePanel();
@@ -173,6 +168,15 @@ export class Overlay {
     this.toastTimer = setTimeout(() => { this.toast.hidden = true; }, duration);
   }
 
+  updateHover(over) {
+    if (over && this.app.prefs.hover) {
+      if (!this.video.paused) { this.hoverPaused = true; this.app.pause(); }
+    } else if (this.hoverPaused) {
+      this.hoverPaused = false;
+      if (this.card.hidden && this.video.paused) this.app.play();
+    }
+  }
+
   style() {
     const prefs = this.app.prefs;
     const width = this.video.clientWidth || 900;
@@ -183,16 +187,25 @@ export class Overlay {
     this.lines.style.setProperty("--bottom", prefs.bottom + "%");
     this.lines.style.setProperty("--size", size + "px");
     this.lines.style.setProperty("--shade", prefs.background / 100);
+    if (this.tools.hidden && prefs.controls && this.panelEl.hidden) this.showButton();
     this.tools.hidden = !prefs.controls || !this.panelEl.hidden;
     this.size.update(prefs.size);
     this.launcher.classList.toggle("on", prefs.on);
     this.lines.hidden = !prefs.on;
+    if (prefs.hover !== this.pauseOnHover) {
+      this.pauseOnHover = prefs.hover;
+      this.updateHover(this.lines.matches(":hover"));
+    }
     this.updateHint();
     if (!this.card.hidden) this.positionWord();
   }
 
   updateHint() {
     const { reveal } = this.app.prefs;
+    if (this.revealMode !== reveal) {
+      this.revealMode = reveal;
+      this.revealed = false;
+    }
     const mask = reveal === "hint" || (reveal === "pause" && !this.video.paused);
     const hidden = mask && !!this.bottomText && !this.revealed;
     this.hint.hidden = !hidden;
@@ -208,11 +221,12 @@ export class Overlay {
 
   draw(index, text, lang) {
     const row = this.rows[index];
-    const reading = this.app.prefs.reading;
+    const ja = base(lang) === "ja";
+    const reading = ja ? this.app.prefs.reading : "off";
     const signature = [text, lang, reading].join("\u0000");
     if (this.last[index] === signature) return;
     this.last[index] = signature;
-    if (index === 1) {
+    if (index === 1 && this.bottomText !== text) {
       this.bottomText = text;
       this.revealed = false;
       this.updateHint();
@@ -220,8 +234,7 @@ export class Overlay {
     row.dir = "auto";
     row.lang = lang || "und";
     if (!text) { row.replaceChildren(); return; }
-    const ja = base(lang) === "ja";
-    const draw = tokens => row.replaceChildren(renderTokens(tokens, ja ? reading : "off"));
+    const draw = tokens => row.replaceChildren(renderTokens(tokens, reading));
     const saved = ja && this.tokens.get(text);
     draw(saved || split(text, lang));
     if (ja && !saved) {
