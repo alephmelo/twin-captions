@@ -94,12 +94,13 @@ function nfPlayer() {
   const session = {
     getMovieId: () => location.pathname.split("/").pop(),
     getCurrentTime: () => Math.round(position * 1000) - window.mediaLead,
+    setPlaybackRate(rate) { window.sessionRate = rate; video.playbackRate = rate; },
     play() { window.playbackCalls.push("play"); return video.play(); },
     pause() { window.playbackCalls.push("pause"); video.pause(); },
     getTimedTextTrackList: () => native,
     getTimedTextTrack: () => current,
     setTimedTextTrack(t) { current = t; },
-    seek(ms) { video.currentTime = (ms + window.mediaLead) / 1000; },
+    seek(ms) { window.playbackCalls.push("seek"); video.currentTime = (ms + window.mediaLead) / 1000; },
   };
   window.netflix = { appContext: { state: { playerApp: { getAPI: () => ({
     videoPlayer: { getAllPlayerSessionIds: () => [1], getVideoPlayerBySessionId: () => session },

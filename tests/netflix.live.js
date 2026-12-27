@@ -43,6 +43,15 @@ test("Live Brave · Netflix trailer, full Japanese, swap, seek and another langu
   }
   assert.equal(await nativeTrack() === original, true, "Restore Netflix’s initial subtitle choice.");
   await button("Transcript").click();
+  const speed = panel.getByLabel("Playback speed");
+  for (const rate of [.75, 1]) {
+    await speed.selectOption(String(rate));
+    await page.waitForFunction(rate => {
+      const v = document.querySelector("[data-uia='nf-player-wrapper'] video");
+      const player = window.netflix.player.MediaSession.lastPlayingPlayer;
+      return v.playbackRate === rate && player.getPlaybackRate() === rate;
+    }, rate);
+  }
   const paired = panel.locator(".cue-row:has(small)");
   await paired.first().waitFor();
   t.diagnostic("Bilingual transcript rows " + await paired.count());
@@ -89,6 +98,24 @@ test("Live Brave · Netflix trailer, full Japanese, swap, seek and another langu
   await ready();
   await captions.nth(1).filter({ hasText: japanese }).waitFor();
   await captions.first().filter({ hasText: /[a-z]{2}/i }).waitFor();
+  // The expanded trailer can unload on the second managed pause. Check
+  // that both paused lines remain available for study on the real player.
+  const pauseEach = panel.getByRole("switch", { name: "Pause after each line" });
+  await pauseEach.click();
+  await button("Close panel").click();
+  for (let i = 0; i < 2; i++) {
+    const from = await video.evaluate(v => v.currentTime);
+    await video.evaluate(v => v.play());
+    await page.waitForFunction(from => {
+      const v = document.querySelector("[data-uia='nf-player-wrapper'] video");
+      return v?.paused && !v.seeking && v.currentTime > from;
+    }, from, { timeout: 14000 });
+    await captions.first().locator(".word").first().click();
+    await lookup.getByRole("button", { name: "Close word" }).click();
+    assert.ok(await video.evaluate(v => v.paused));
+  }
+  await open();
+  await pauseEach.click();
   await choose(menu, "top", "pt-BR", { first: true });
   await ready();
   await choose(menu, "bottom", "Arabic");

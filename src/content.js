@@ -325,11 +325,17 @@ class Session {
       case "retry": await this.refresh(true); break;
       case "offset":
         this.lines[value.i].offset = clamp(value.n, -90, 90);
+        this.pausedEnd = null;
         this.lastTime = -1;
         this.tick();
         this.notify();
         break;
-      case "speed": this.video.playbackRate = value; this.notify(); break;
+      case "speed":
+        if (youtube || !await player("speed", this.key, { value })) {
+          if (!this.done) this.video.playbackRate = value;
+        }
+        this.notify();
+        break;
       case "previous": await this.jump(this.index - 1); break;
       case "replay": await this.jump(this.index); break;
       case "next": await this.jump(this.index + 1); break;
@@ -373,10 +379,15 @@ class Session {
       }
       time += this.clockDelta;
     }
+    if (this.pausedEnd != null && (time > this.pausedEnd + .45 || time < this.pausedEnd - .25)) this.pausedEnd = null;
+    // Hold the final instant for study without replaying the end of the
+    // sentence or asking Netflix to seek on every automatic pause.
+    if (!youtube && video.paused && this.prefs.pause && this.pausedEnd != null) {
+      time = Math.min(time, this.pausedEnd - .001);
+    }
     const index = anchor ? cursor(anchor.cues, time - anchor.offset) : -1;
     const before = this.index;
     if (time === this.lastTime && !this.lines.some(l => l.mode === "live")) return;
-    if (this.pausedEnd != null && (time > this.pausedEnd + .45 || time < this.pausedEnd - .25)) this.pausedEnd = null;
     const previous = anchor?.cues[this.loop >= 0 ? this.loop : before];
     if (previous && !video.paused && !video.seeking && this.lastTime >= 0 && time - this.lastTime < 1) {
       const end = previous.end + anchor.offset;
@@ -385,13 +396,13 @@ class Session {
         if (this.prefs.pause && end !== this.pausedEnd) {
           this.pause();
           this.lastTime = -1;
-          // Hold the just-finished line on screen while the user studies it.
-          player("seek", this.key, { value: Math.max(previous.start + anchor.offset, end - .07, 0) });
+          if (youtube) player("seek", this.key, { value: Math.max(previous.start + anchor.offset, end - .07, 0) });
           this.pausedEnd = end;
           return;
         }
       }
     }
+    if (!youtube && !video.paused && this.pausedEnd != null && time >= this.pausedEnd) this.pausedEnd = null;
     this.index = index;
     this.lastTime = time;
     let liveMissing = false;

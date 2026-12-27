@@ -302,6 +302,30 @@ test("Netflix · use the episode clock for both lines, seeks, timing changes and
   assert.ok(onset >= 6 && onset < 6.18, "Render the next cue from the video clock between session updates.");
 });
 
+test("Netflix · keep each paused line clickable without rewinding the player", async t => {
+  const { page, menu } = await use(t, netflix);
+  const video = page.locator("video");
+  await toggle(menu);
+  await caption(menu, 0, texts.en[0]);
+  await toggle(menu, "Pause after each line");
+  await click(menu, "Close panel");
+  for (const [i, word] of ["cat", "quiet"].entries()) {
+    await video.evaluate(async (v, i) => {
+      v.currentTime = (i + 1) * 3 - .4;
+      await v.play();
+    }, i);
+    await page.waitForFunction(() => document.querySelector("video").paused);
+    await caption(menu, 0, texts.en[i]);
+    await menu.getByText(word, { exact: true }).click();
+    await menu.locator(".lookup").getByText(word, { exact: true }).waitFor();
+    await click(menu, "Close word");
+    assert.ok(await video.evaluate(v => v.paused));
+  }
+  assert.deepEqual(await page.evaluate(() => window.playbackCalls), ["pause", "pause"]);
+  await video.evaluate(v => v.play());
+  await caption(menu, 0, texts.en[2]);
+});
+
 test("Netflix · keep the watch player active when a preview and a hidden episode load", async t => {
   const { page, menu } = await use(t, netflix);
   await toggle(menu);
@@ -366,6 +390,7 @@ test("Netflix · mixed TTML/VTT, two regional tracks, sync, transcript seeking a
   await caption(menu, 1, texts["pt-BR"][1]);
   await menu.getByLabel("Playback speed").selectOption("0.75");
   assert.equal(await page.locator("video").evaluate(v => v.playbackRate), .75);
+  assert.equal(await page.evaluate(() => window.sessionRate), .75);
   await page.evaluate(() => window.nextEpisode());
   await caption(menu, 0, "Episode 2 · " + texts["pt-PT"][0]);
   await caption(menu, 1, "Episode 2 · " + texts["pt-BR"][0]);

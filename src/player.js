@@ -134,9 +134,18 @@ async function request({ cmd, key, ids, value, retry }) {
     return Number.isFinite(ms) && ms >= 0 ? ms / 1000 : null;
   }
   if (!youtube && (cmd === "pause" || cmd === "play")) {
+    // On public title pages a second session.pause() can unload the
+    // expanded trailer. Its media element supports repeated study pauses.
+    if (/\/title\/\d+/.test(location.pathname)) return false;
     const session = netflixPlayer();
     if (typeof session?.[cmd] !== "function") return false;
     await session[cmd]();
+    return true;
+  }
+  if (!youtube && cmd === "speed" && Number.isFinite(value) && value >= .5 && value <= 2) {
+    const session = netflixPlayer();
+    if (!session?.setPlaybackRate) return false;
+    await session.setPlaybackRate(value);
     return true;
   }
   if (cmd === "list") {
