@@ -11,7 +11,7 @@ Pick two subtitle tracks for the same video on desktop YouTube or Netflix. Eithe
 
 The extension starts off. It remembers your choices locally and tries to reuse the pair on the next title.
 
-**Updating an existing install** — Click **Reload** on the Twin Captions card in `brave://extensions` and refresh the video. The grayscale theme replaces the previous colors automatically. Your saved words and language choices stay in place.
+**Updating an existing install** — Click **Reload** on the Twin Captions card in `brave://extensions` and refresh the video. Your saved words and language choices stay in place.
 
 **Try it on YouTube.** Open [Angela Duckworth’s talk](https://www.youtube.com/watch?v=H14bBuluwB8&t=47s). Select Japanese and English, then replace English with Arabic. Try swapping the pair and jumping to a different line in **Transcript**. What YouTube serves can vary by session.
 
@@ -23,12 +23,12 @@ The extension starts off. It remembers your choices locally and tries to reuse t
 
 - **Languages** separates subtitles from automatically generated captions, closed captions and YouTube auto-translations. Search by a name or language code, such as `ja` or `pt-BR`. The file icon beside a row imports a subtitle file into that row. You can also drop the file onto the row in the player.
 - **Caption size** changes both lines in 5% steps from 60% to 170%. Hover over the Twin Captions icon in the player or open **Languages** and use **−** and **+**. Click the percentage to reset to 100%. Brave remembers your size for both sites.
-- **Adjust timing** shifts either line in quarter-second steps. Tap the number to reset. Positive values display the line later. Timing adjustments and imported subtitles belong to the current title.
+- **Adjust timing** shifts either timed line in quarter-second steps. Netflix captions follow the episode clock automatically. If a particular track is still early or late, open **Languages → Adjust timing**. Positive values display the line later. Tap the number to reset. Timing adjustments and imported subtitles belong to the current title.
 - **Transcript** searches both languages. Select a line to play from there. Replay, loop, change speed or enable **Pause after each line**. Timing follows the first line with timestamped text.
 - **Settings** lets you change subtitle size, height, background opacity and Japanese readings. For listening practice, show the second line only on pause or on request. **Pause over subtitles** pauses when the pointer enters a caption.
 - **Interface font** changes the popup, player menu, transcript, word cards and saved words together. The default **Sans + serif** pairs Source Sans 3 controls with Source Serif 4 headings. Choose **Source Sans 3**, **Source Serif 4** or **System** to use one font throughout the interface.
 - **Subtitle font** controls the two caption lines independently of the interface. Choose Source Sans 3, Source Serif 4 or your system font. Japanese uses matching system fonts for the kana and kanji. **Bottom line tone** offers White, Soft white and Silver. The default is Soft white.
-- **Click a word** to pause and inspect it. Japanese segmentation, hiragana, romaji and English glosses work offline. Readings and definitions can be wrong, especially for names. Local pronunciation appears when the browser has a matching on-device voice.
+- **Click a word** on either line or its Japanese reading to pause and inspect it, including in fullscreen. Closing the card resumes a video that was playing and leaves a paused video paused. Japanese segmentation, hiragana, romaji and English glosses work offline. Readings and definitions can be wrong, especially for names. Local pronunciation appears when the browser has a matching on-device voice.
 - **Translate** opens Google Translate with the selected word on the first line and its sentence on the second. It uses the other subtitle language as the target. Context comes from the current caption, so a sentence that continues into the next caption may be incomplete.
 - **Save word** keeps the word and its two example lines. In **Saved words**, add your own meaning in any language, filter, review flashcards or export the filtered words as a UTF-8 TSV. Review progress lasts for the current review session. Use **Again** to put a card at the end of the deck.
 
