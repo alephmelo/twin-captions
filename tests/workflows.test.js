@@ -62,10 +62,15 @@ test("YouTube · reload the extension with a video open, then refresh into the s
   await page.keyboard.press("Alt+c");
   assert.equal(await menu.count(), 0);
 
+  const popup = await context.newPage();
+  await page.bringToFront();
+  await popup.goto(browser.url + "popup.html");
+  await popup.getByText(/refresh the tab/i).waitFor();
   await page.reload();
   await caption(menu, 1, texts.ar[0]);
   await cat.waitFor();
   assert.equal(await menu.count(), 1);
+  await popup.getByRole("switch", { name: "Enable Twin Captions", checked: true }).waitFor();
   await page.keyboard.press("Alt+c");
   const opened = context.waitForEvent("page");
   await click(menu, "Saved words");

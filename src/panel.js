@@ -100,7 +100,7 @@ export class Panel {
     this.key = "";
     const header = this.header();
     const card = el("div", "start");
-    card.append(el("h2", "", "Choose two languages"), el("p", "", "Open a video on YouTube or Netflix, then select your top and bottom subtitles here."));
+    card.append(el("h2", "", "Choose two languages"), el("p", "", "Open a YouTube or Netflix video. If it’s already open, refresh the tab."));
     const sites = el("div", "sites");
     sites.append(link("YouTube", "https://www.youtube.com/"), link("Netflix", "https://www.netflix.com/browse"));
     card.append(sites);
