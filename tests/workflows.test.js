@@ -1,0 +1,579 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { launch, choose } from "./browser.js";
+import { simulate, youtube, netflix, texts, vtt } from "./fixtures.js";
+
+const toggle = (menu, name = "Enable Twin Captions") => menu.getByRole("switch", { name }).click();
+const click = (node, name) => node.getByRole("button", { name, exact: true }).click();
+async function word(menu, index, text) {
+  // A ruby word also contains the reading once the local dictionary is ready.
+  await menu.locator(".caption").nth(index).locator(".word").filter({ hasText: text }).first().waitFor();
+}
+async function caption(menu, index, text) {
+  await menu.locator(".caption").nth(index).filter({ hasText: text }).waitFor();
+}
+async function use(t, url, custom) {
+  const b = await launch();
+  t.after(async () => { await b.context.close(); assert.deepEqual(b.errors, []); });
+  b.requests = await simulate(b, url, custom);
+  await b.open();
+  return b;
+}
+
+test("YouTube · local Japanese readings, word lookup, saving, export and deletion", async t => {
+  const { page, context, menu, url, requests } = await use(t, youtube);
+  assert.equal(requests.some(r => r.pathname.includes("timedtext")), false);
+  await toggle(menu);
+  await caption(menu, 1, texts.en[0]);
+  const cat = menu.locator("ruby").filter({ hasText: "猫" }).first();
+  await cat.waitFor();
+  assert.equal(await cat.locator("rt").innerText(), "ねこ");
+  const middle = await cat.evaluate(n => {
+    const range = document.createRange();
+    range.selectNode(n.firstChild);
+    const a = range.getBoundingClientRect(), b = n.querySelector("rt").getBoundingClientRect();
+    return Math.abs(a.x + a.width / 2 - b.x - b.width / 2);
+  });
+  assert(middle < 9, "Reading should be centered over the Japanese word");
+  await click(menu, "Settings");
+  await menu.getByLabel("Japanese readings").selectOption("roman");
+  await menu.locator("rt").filter({ hasText: "neko" }).first().waitFor();
+  await click(menu, "Close panel");
+  await cat.click();
+  assert.match(await menu.locator(".lookup").innerText(), /cat.*feline/);
+  await click(menu, "Save word");
+  await menu.getByText("Saved", { exact: true }).waitFor();
+  await click(menu, "Close word");
+  await page.keyboard.press("Alt+c");
+  const opened = context.waitForEvent("page");
+  await click(menu, "Saved words");
+  const library = await opened;
+  await library.waitForURL(url + "library.html");
+  await library.getByRole("heading", { name: "猫" }).waitFor();
+  assert.match(await library.locator("article").innerText(), /The cat eats fish/);
+  await library.getByRole("searchbox").fill("unknown");
+  assert.equal(await library.locator("article").count(), 0);
+  await library.getByRole("searchbox").fill("fish");
+  await click(library, "Add a meaning");
+  await library.getByRole("textbox", { name: "Meaning or memory hint" }).fill("gato");
+  await click(library, "Save meaning");
+  await library.getByRole("button", { name: "gato" }).waitFor();
+  await click(library, "Review");
+  const dialog = library.getByRole("dialog");
+  await dialog.getByRole("heading", { name: "猫" }).waitFor();
+  assert.equal(await dialog.getByText("gato").count(), 0);
+  await click(dialog, "Show answer");
+  await dialog.getByText("gato").waitFor();
+  await click(dialog, "Again");
+  await click(dialog, "Show answer");
+  await click(dialog, "Got it");
+  await dialog.getByText("All caught up").waitFor();
+  await click(dialog, "Done");
+  const saved = library.waitForEvent("download");
+  await click(library, "Export TSV");
+  const download = await saved;
+  const content = await readFile(await download.path(), "utf8");
+  assert.match(content, /猫\tja\t猫\tねこ/);
+  assert.match(content, /\tgato$/);
+  assert.doesNotMatch(content, /https?:|fixture/);
+  await click(library, "Remove 猫");
+  await library.locator(".nothing").waitFor();
+  await library.reload();
+  await library.locator(".nothing").waitFor();
+  assert.equal(await library.locator("article").count(), 0);
+  assert(requests.every(r => r.hostname === "www.youtube.com"));
+});
+
+test("YouTube · independent translation sources, swaps, RTL and a persistent pair in the popup", async t => {
+  const { page, menu, popup, requests } = await use(t, youtube);
+  await choose(menu, "top", "Arabic");
+  await caption(menu, 0, texts.ar[0]);
+  assert.equal(await menu.locator(".caption").first().evaluate(n => getComputedStyle(n).direction), "rtl");
+  await choose(menu, "bottom", "German", { auto: true });
+  await caption(menu, 1, texts.de[0]);
+  assert(requests.some(r => r.searchParams.get("lang") === "ar" && r.searchParams.get("tlang") === "de"));
+  await click(menu, "Swap languages");
+  await caption(menu, 0, texts.de[0]);
+  await caption(menu, 1, texts.ar[0]);
+  await choose(menu, "bottom", "Hindi", { auto: true });
+  await caption(menu, 1, texts.hi[0]);
+  await choose(menu, "bottom", "pt-BR", { first: true });
+  await caption(menu, 1, texts["pt-BR"][0]);
+  await page.reload();
+  await caption(menu, 0, texts.de[0]);
+  await caption(menu, 1, texts["pt-BR"][0]);
+  await page.bringToFront();
+  await popup.reload();
+  await popup.getByText("Brazilian Portuguese", { exact: true }).first().waitFor();
+  await click(popup, "Swap languages");
+  await caption(menu, 1, texts.de[0]);
+  await toggle(popup);
+  await menu.locator(".subtitles").waitFor({ state: "hidden" });
+  assert.equal(await page.locator(".caption-window").isVisible(), true);
+  assert.equal(await page.evaluate(() => document.getElementById("movie_player").isSubtitlesOn()), false);
+});
+
+test("Netflix · mixed TTML/VTT, two regional tracks, sync, transcript seeking and episode prefetch", async t => {
+  const { page, menu, requests, open } = await use(t, netflix);
+  await toggle(menu);
+  await word(menu, 0, "cat");
+  await word(menu, 1, "猫");
+  assert.equal(await page.locator(".player-timedtext").isVisible(), false);
+  assert.equal(requests.some(r => r.pathname.includes("/202/")), false);
+  await choose(menu, "top", "pt-PT", { first: true });
+  await choose(menu, "bottom", "pt-BR", { first: true });
+  await caption(menu, 1, texts["pt-BR"][0]);
+  await click(menu, "Adjust timing");
+  await click(menu, "Top line later");
+  await menu.getByText("+0.25 s").waitFor();
+  await click(menu, "Transcript");
+  await menu.getByRole("searchbox").fill("calma");
+  const searchHit = menu.locator(".cue-row");
+  await searchHit.waitFor();
+  assert.equal(await searchHit.count(), 1);
+  assert.match(await searchHit.innerText(), /tranquila/);
+  await searchHit.click();
+  await page.evaluate(() => document.querySelector("video").pause());
+  const time = await page.locator("video").evaluate(v => v.currentTime);
+  assert(time >= 3.25 && time < 5);
+  await caption(menu, 0, texts["pt-PT"][1]);
+  await caption(menu, 1, texts["pt-BR"][1]);
+  await menu.getByLabel("Playback speed").selectOption("0.75");
+  assert.equal(await page.locator("video").evaluate(v => v.playbackRate), .75);
+  await page.evaluate(() => window.nextEpisode());
+  await caption(menu, 0, "Episode 2 · " + texts["pt-PT"][0]);
+  await caption(menu, 1, "Episode 2 · " + texts["pt-BR"][0]);
+  await open();
+  await choose(menu, "bottom", "Off");
+  await menu.locator(".caption").nth(1).waitFor({ state: "hidden" });
+  await toggle(menu);
+  assert.equal(await page.locator(".player-timedtext").isVisible(), true);
+  assert(requests.every(r => ["www.netflix.com", "assets.nflxvideo.net"].includes(r.hostname)));
+});
+
+test("No platform tracks · import SRT and VTT locally, then replay, loop and pause once at a boundary", async t => {
+  const { page, menu, requests } = await use(t, netflix, function empty() {});
+  const video = page.locator("video");
+  const upload = (index, name, body) => menu.locator("input[type=file]").nth(index).setInputFiles({
+    name, mimeType: "text/plain", buffer: Buffer.from(body),
+  });
+  await upload(0, "bad.srt", "not a subtitle");
+  await menu.getByText(/No timed text/).waitFor();
+  const srt = "1\r\n00:00:00,000 --> 00:00:03,000\r\n<i>Hello &amp; welcome</i>\r\n\r\n2\r\n00:00:03,000 --> 00:00:06,000\r\nSecond line.\r\n";
+  await upload(0, "lesson.en.srt", srt);
+  await caption(menu, 0, "Hello & welcome");
+  await upload(1, "lesson.fr.vtt", vtt("fr"));
+  await caption(menu, 1, texts.fr[0]);
+  assert.equal(requests.length, 2);
+  await click(menu, "Next line");
+  await caption(menu, 0, "Second line.");
+  await click(menu, "Previous line");
+  await caption(menu, 0, "Hello & welcome");
+  await click(menu, "Loop line");
+  await video.evaluate(v => { v.currentTime = 2.65; });
+  await page.waitForFunction(() => document.querySelector("video").currentTime < .8);
+  await click(menu, "Loop line");
+  await toggle(menu, "Pause after each line");
+  await video.evaluate(v => { v.currentTime = 2.65; });
+  await page.waitForFunction(() => document.querySelector("video").paused);
+  await caption(menu, 0, "Hello & welcome");
+  await video.evaluate(v => v.play());
+  await caption(menu, 0, "Second line.");
+  await video.evaluate(v => v.pause());
+  assert.equal(requests.length, 2);
+});
+
+
+test("Netflix · subtitle links delivered on selection, forced labels and exact native restoration", async t => {
+  const { page, menu, requests } = await use(t, netflix, function onDemand() {
+    const off = { isNoneTrack: true, trackId: "off" };
+    const tracks = [off, { trackId: "a", bcp47: "ar" }, { trackId: "b", bcp47: "en" },
+      { trackId: "c", bcp47: "fr", isForcedNarrative: true }];
+    let active = off;
+    const player = {
+      getTimedTextTrackList: () => tracks, getTimedTextTrack: () => active, getMovieId: () => 101,
+      setTimedTextTrack(t) {
+        active = t;
+        if (t.isNoneTrack) return;
+        setTimeout(() => {
+          const stream = { urls: [{ url: "https://assets.nflxvideo.net/101/" + t.bcp47 }] };
+          JSON.parse(JSON.stringify({ result: { movieId: 101, textTracks: [
+            { id: t.trackId, bcp47: t.bcp47, downloadables: { "webvtt-lssdh-ios8": stream } },
+          ] } }));
+        }, 55);
+      },
+    };
+    window.selectedLanguage = () => active.trackId;
+    window.netflix = { appContext: { state: { playerApp: { getAPI: () => ({
+      videoPlayer: { getAllPlayerSessionIds: () => ["video"], getVideoPlayerBySessionId: () => player },
+    }) } } } };
+  });
+  assert.equal(await page.evaluate(() => window.selectedLanguage()), "off");
+  await toggle(menu);
+  await caption(menu, 0, texts.ar[0]);
+  await caption(menu, 1, texts.en[0]);
+  assert.equal(await page.evaluate(() => window.selectedLanguage()), "off");
+  await click(menu, "Swap languages");
+  await caption(menu, 0, texts.en[0]);
+  await caption(menu, 1, texts.ar[0]);
+  assert.equal(requests.filter(r => r.hostname === "assets.nflxvideo.net").length, 2);
+  await click(menu, "Choose bottom line");
+  await menu.getByRole("searchbox").fill("French");
+  assert.match(await menu.locator(".option").innerText(), /Selected scenes only/);
+  await click(menu, "Back");
+  await toggle(menu);
+  assert.equal(await page.evaluate(() => window.selectedLanguage()), "off");
+});
+
+test("Native TextTracks · respect the original browser modes and leave a new route alone", async t => {
+  const { page, menu } = await use(t, netflix, function textTracks() {
+    const video = document.querySelector("video");
+    for (const [label, lang, text] of [["Korean", "ko", "즐거운 하루"], ["English", "en", "A lovely day"]]) {
+      const track = video.addTextTrack("subtitles", label, lang);
+      track.mode = "hidden";
+      track.addCue(new VTTCue(0, 7, text));
+      track.mode = lang === "en" ? "showing" : "disabled";
+    }
+  });
+  const modes = () => page.locator("video").evaluate(v => [...v.textTracks].map(t => t.mode));
+  assert.deepEqual(await modes(), ["disabled", "showing"]);
+  await toggle(menu);
+  await caption(menu, 0, "A lovely day");
+  await caption(menu, 1, "즐거운 하루");
+  assert.deepEqual(await modes(), ["disabled", "hidden"]);
+  await page.evaluate(() => { history.pushState(null, "", "/browse"); });
+  await menu.waitFor({ state: "detached" });
+  assert.deepEqual(await modes(), ["disabled", "showing"]);
+  assert.equal(await page.locator("html").getAttribute("data-twin-captions"), null);
+});
+
+test("Listening practice · reveal on request, hide on the next line, reveal on pause", async t => {
+  const { page, menu } = await use(t, youtube);
+  await toggle(menu);
+  await caption(menu, 1, texts.en[0]);
+  await click(menu, "Settings");
+  const mode = menu.getByLabel("Show bottom line");
+  await mode.selectOption("hint");
+  const hint = menu.getByRole("button", { name: "Reveal bottom line" });
+  await hint.waitFor();
+  assert.equal(await menu.locator(".caption").nth(1).isVisible(), false);
+  await click(menu, "Close panel");
+  await page.keyboard.press("Alt+r");
+  await caption(menu, 1, texts.en[0]);
+  await page.locator("video").evaluate(v => { v.currentTime = 3.2; });
+  await hint.waitFor();
+  await hint.click();
+  await caption(menu, 1, texts.en[1]);
+  await page.keyboard.press("Alt+c");
+  await mode.selectOption("pause");
+  await page.locator("video").evaluate(v => { v.currentTime = 6.2; return v.play(); });
+  await hint.waitFor();
+  await page.locator("video").evaluate(v => v.pause());
+  await caption(menu, 1, texts.en[2]);
+});
+
+test("Changing one language preserves the other default, including after reload", async t => {
+  const { page, menu } = await use(t, youtube);
+  await choose(menu, "bottom", "Arabic");
+  await caption(menu, 1, texts.ar[0]);
+  await word(menu, 0, "猫");
+  await page.reload();
+  await caption(menu, 1, texts.ar[0]);
+  await word(menu, 0, "猫");
+});
+
+test("Small player · Japanese Shift-JIS ASS import, word boundary and the panel stays clear of captions", async t => {
+  const { page, menu, requests } = await use(t, netflix, function empty() {});
+  await page.locator(".watch-video--player-view").evaluate(e => { e.style.width = "640px"; e.style.height = "360px"; });
+  const ass = Buffer.concat([
+    Buffer.from("[Script Info]\nTitle: Practice\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
+      "Dialogue: 0,0:00:00.00,0:00:04.00,Default,,0,0,0,,{\\i1}"),
+    Buffer.from("944c82aa8d4482ab82c582b78142", "hex"),
+    Buffer.from("{\\i0}\nComment: 0,0:00:00.00,0:00:04.00,Default,,0,0,0,,IGNORED\n"),
+  ]);
+  await menu.locator("input[type=file]").first().setInputFiles({ name: "test.ja.ass", buffer: ass, mimeType: "text/plain" });
+  await menu.locator("rt").filter({ hasText: "ねこ" }).first().waitFor();
+  const caption = menu.locator(".caption").first();
+  const text = await caption.textContent();
+  assert.match(text, /猫/);
+  assert.doesNotMatch(text, /IGNORED|\\i1/);
+  const a = await caption.boundingBox(), b = await menu.locator(".panel").boundingBox();
+  assert(a.x + a.width < b.x, "Menu overlaps the active subtitle.");
+  assert.equal(requests.length, 2);
+});
+
+test("YouTube · an empty caption response falls back to the matching transcript choices and caches swaps", async t => {
+  const b = await launch();
+  t.after(async () => { await b.context.close(); assert.deepEqual(b.errors, []); });
+  await simulate(b, youtube);
+  const { page, menu } = b;
+  let transcriptRequests = 0;
+  await b.context.route("https://www.youtube.com/api/timedtext?*", route =>
+    route.fulfill({ contentType: "application/json", body: "" }));
+  await b.context.route("https://www.youtube.com/youtubei/v1/get_panel?*", route => {
+    const data = route.request().postDataJSON();
+    assert.equal(data.continuation, "english-menu-option");
+    transcriptRequests++;
+    return route.fulfill({ json: { content: { items: texts.en.map((simpleText, i) => ({
+      transcriptSegmentViewModel: { simpleText, timestamp: "0:0" + i * 3 },
+    })) } } });
+  });
+  await page.evaluate(lines => {
+    window.ytcfg = { get: () => "fixture" };
+    const description = document.createElement("ytd-video-description-transcript-section-renderer");
+    const trigger = document.createElement("button");
+    description.append(trigger);
+    document.body.append(description);
+    trigger.onclick = () => {
+      const panel = document.createElement("ytd-engagement-panel-section-list-renderer");
+      panel.setAttribute("visibility", "ENGAGEMENT_PANEL_VISIBILITY_EXPANDED");
+      const entries = ["Japanese", "English"].map((label, index) => ({
+        listItemViewModel: {
+          title: { content: label }, isSelected: !index,
+          rendererContext: { commandContext: { onTap: { innertubeCommand: {
+            refreshPanelEndpoint: { identifier: { tag: "PAmodern_transcript_view" },
+              reloadContinuationData: { continuation: index ? "english-menu-option" : "japanese-menu-option" } },
+          } } } },
+        },
+      }));
+      panel.data = { header: { settings: entries } };
+      for (const [i, line] of lines.entries()) {
+        const segment = document.createElement("transcript-segment-view-model");
+        const stamp = document.createElement("time");
+        stamp.className = "ytwTranscriptSegmentViewModelTimestamp";
+        stamp.textContent = "0:0" + i * 3;
+        const text = document.createElement("span");
+        text.setAttribute("role", "text");
+        text.textContent = line;
+        segment.append(stamp, text);
+        panel.append(segment);
+      }
+      const close = document.createElement("div");
+      close.id = "visibility-button";
+      close.append(document.createElement("button"));
+      close.onclick = () => panel.remove();
+      panel.append(close);
+      document.body.append(panel);
+    };
+  }, texts.ja);
+  await b.open();
+  await toggle(menu);
+  await caption(menu, 1, texts.en[0]);
+  await word(menu, 0, "猫");
+  assert.equal(await menu.getByText("Transcript · approximate timing").count(), 2);
+  assert.equal(await page.locator("transcript-segment-view-model").count(), 0);
+  await click(menu, "Swap languages");
+  await caption(menu, 0, texts.en[0]);
+  await word(menu, 1, "猫");
+  assert.equal(transcriptRequests, 1);
+});
+
+test("Replacing an in-flight pair or turning it off never restores stale subtitles", async t => {
+  const { context, page, menu } = await use(t, youtube);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let intercepted;
+  const started = new Promise(resolve => { intercepted = resolve; });
+  await context.route("https://www.youtube.com/api/timedtext?lang=ja*", async route => {
+    intercepted();
+    await gate;
+    await route.fallback();
+  });
+  await toggle(menu);
+  await started;
+  await choose(menu, "top", "Arabic");
+  await caption(menu, 0, texts.ar[0]);
+  await toggle(menu);
+  release();
+  await menu.locator(".subtitles").waitFor({ state: "hidden" });
+  await toggle(menu);
+  await caption(menu, 0, texts.ar[0]);
+  assert.equal(await page.locator(".caption-window").isVisible(), false);
+  await toggle(menu);
+  assert.equal(await page.evaluate(() => document.getElementById("movie_player").isSubtitlesOn()), false);
+});
+
+test("Pre-roll · leave the native player alone until the video starts", async t => {
+  const { page, menu, requests } = await use(t, youtube);
+  const player = page.locator("#movie_player");
+  await player.evaluate(n => n.classList.add("ad-showing"));
+  await toggle(menu);
+  await menu.getByText("Waiting for the video…").waitFor();
+  assert.equal(requests.filter(r => r.pathname.includes("timedtext")).length, 0);
+  assert.equal(await page.locator(".caption-window").isVisible(), true);
+  await player.evaluate(n => n.classList.remove("ad-showing"));
+  await caption(menu, 1, texts.en[0]);
+  assert.equal(await page.locator(".caption-window").isVisible(), false);
+});
+
+test("YouTube · combined chapters panel, two regional tracks, a silent fallback and retry", async t => {
+  const { page, context, menu } = await use(t, youtube);
+  const requested = [];
+  let available = false;
+  await context.route("https://www.youtube.com/api/timedtext?*", route =>
+    route.fulfill({ contentType: "application/json", body: "" }));
+  await context.route("https://www.youtube.com/youtubei/v1/get_panel?*", route => {
+    const data = route.request().postDataJSON();
+    assert.equal(data.panelId, "PAmodern_transcript_view");
+    assert.equal(data.params, "this-title");
+    const lang = data.context.client.hl;
+    requested.push(lang);
+    const lines = !available && lang === "pt-PT" ? texts.ja : texts[lang];
+    return route.fulfill({ json: { content: { items: lines.map((simpleText, i) => ({
+      transcriptSegmentViewModel: { simpleText, timestamp: "0:0" + i * 3 },
+    })) } } });
+  });
+  await page.evaluate(() => {
+    window.ytcfg = { get: () => "fixture" };
+    const transcript = document.createElement("ytd-video-description-transcript-section-renderer");
+    const controls = document.createElement("ytd-button-renderer");
+    const trigger = document.createElement("button");
+    controls.data = { command: { commandExecutorCommand: { commands: [{
+      updateEngagementPanelContentCommand: {
+        contentSourcePanelIdentifier: { tag: "PAmodern_transcript_view" },
+        globalConfiguration: { params: "this-title" },
+      },
+    }] } } };
+    controls.append(trigger);
+    transcript.append(controls);
+    document.body.append(transcript);
+    // A viewing panel that belongs to the viewer must stay open.
+    const unrelated = document.createElement("ytd-engagement-panel-section-list-renderer");
+    unrelated.setAttribute("visibility", "ENGAGEMENT_PANEL_VISIBILITY_EXPANDED");
+    unrelated.textContent = "Chapters";
+    document.body.append(unrelated);
+    trigger.onclick = () => { throw Error("The unrelated panel should remain open."); };
+  });
+  await toggle(menu);
+  await caption(menu, 1, texts.en[0]);
+  await word(menu, 0, "猫");
+  assert.deepEqual(requested, ["ja", "en"]);
+  await page.locator("video").evaluate(v => { v.currentTime = 3.2; });
+  await choose(menu, "bottom", "pt-BR", { first: true });
+  await caption(menu, 1, texts["pt-BR"][1]);
+  await choose(menu, "top", "pt-PT", { first: true });
+  await menu.getByRole("button", { name: "Retry" }).waitFor();
+  await caption(menu, 1, texts["pt-BR"][1]);
+  assert.equal(await menu.locator(".caption").first().textContent(), "");
+  available = true;
+  await click(menu, "Retry");
+  await caption(menu, 0, texts["pt-PT"][1]);
+  await caption(menu, 1, texts["pt-BR"][1]);
+  const count = requested.length;
+  await click(menu, "Swap languages");
+  await caption(menu, 1, texts["pt-PT"][1]);
+  assert.equal(requested.length, count);
+  assert.equal(await page.locator("ytd-engagement-panel-section-list-renderer").textContent(), "Chapters");
+});
+
+test("Netflix · the expanded preview uses its own media session and leaves the background video alone", async t => {
+  const { page, menu, requests } = await use(t, netflix, function preview() {
+    history.replaceState(null, "", "/title/888");
+    const modal = document.querySelector("main");
+    modal.className = "";
+    modal.dataset.uia = "nf-player-wrapper";
+    const view = document.createElement("div");
+    view.dataset.uia = "player";
+    const holder = document.createElement("div");
+    holder.id = "303";
+    const video = document.querySelector("video");
+    holder.append(video);
+    view.append(holder);
+    modal.append(view);
+    const background = document.createElement("video");
+    background.style.cssText = "width:1400px;height:720px";
+    document.body.append(background);
+    // Expand above the larger, silent background video.
+    modal.style.cssText = "position:absolute;inset:30px;width:990px;height:555px;z-index:2";
+    const off = { isNoneTrack: true, trackId: "off" };
+    const en = { bcp47: "en", trackType: "ASSISTIVE", trackId: "en" };
+    const ja = { bcp47: "ja", trackId: "ja" };
+    let current = off;
+    const player = {
+      getMovieId: () => 303, getTimedTextTrackList: () => [off, ja, en], getTimedTextTrack: () => current,
+      setTimedTextTrack(track) {
+        current = track;
+        if (track.trackId === "ja") offer([record("ja", "ja")]);
+      },
+      seek(ms) { window.sought = ms; video.currentTime = ms / 1000; },
+    };
+    window.netflix = { player: { MediaSession: { lastPlayingPlayer: player } } };
+    function record(id, language) {
+      return { id, language, downloadables: {
+        "imsc1.1": { urls: [{ url: "https://assets.nflxvideo.net/303/" + language }] },
+      } };
+    }
+    function offer(textTracks) { JSON.parse(JSON.stringify({ result: { movieId: 303, textTracks } })); }
+    offer([{ ...record("scenes", "ja"), isForcedNarrative: true },
+      { ...record("en", "en"), trackType: "ASSISTIVE" },
+      { id: "ja", language: "ja", hydrated: false, downloadables: {
+        "imsc1.1": { isImage: true, urls: [{ url: "https://assets.nflxvideo.net/303/image" }] },
+      } }]);
+  });
+  assert.equal(await menu.evaluate(n => n.parentElement.dataset.uia), "nf-player-wrapper");
+  await choose(menu, "top", "Japanese");
+  await word(menu, 0, "猫");
+  await caption(menu, 1, texts.en[0]);
+  assert.equal(await menu.locator(".line-note").first().innerText(), "Subtitles");
+  assert.equal(requests.some(r => r.pathname.endsWith("/image")), false);
+  assert.equal(await page.evaluate(() => window.netflix.player.MediaSession.lastPlayingPlayer.getTimedTextTrack().isNoneTrack), true);
+  await click(menu, "Next line");
+  await caption(menu, 1, texts.en[1]);
+  assert.equal(await page.evaluate(() => window.sought), 3015);
+  assert.equal(await page.locator("body > video").evaluate(v => v.currentTime), 0);
+  await click(menu, "Loop line");
+  await page.locator("main video").evaluate(v => v.pause());
+  await page.evaluate(() => {
+    const downloadables = { "imsc1.1": { urls: [{ url: "https://assets.nflxvideo.net/303/pt-BR" }] } };
+    JSON.parse(JSON.stringify({ result: { movieId: 303, textTracks: [{ id: "pt", language: "pt-BR", downloadables }] } }));
+    document.querySelector("main video").dispatchEvent(new Event("loadedmetadata"));
+  });
+  await menu.getByText("4 subtitle tracks").waitFor();
+  assert.equal(await menu.getByRole("button", { name: "Loop line" }).getAttribute("aria-pressed"), "true");
+  await click(menu, "Close panel");
+  await menu.locator(".caption").first().locator(".word").first().click();
+  await menu.locator(".lookup").waitFor();
+  await page.evaluate(() => {
+    const downloadables = { "imsc1.1": { urls: [{ url: "https://assets.nflxvideo.net/303/de" }] } };
+    JSON.parse(JSON.stringify({ result: { movieId: 303, textTracks: [{ id: "de", language: "de", downloadables }] } }));
+    document.querySelector("main video").dispatchEvent(new Event("loadedmetadata"));
+  });
+  await page.waitForTimeout(150);
+  assert.equal(await menu.locator(".lookup").isVisible(), true);
+  await page.evaluate(() => document.querySelector("main").remove());
+  await menu.waitFor({ state: "detached" });
+  await page.waitForFunction(() => !document.documentElement.hasAttribute("data-twin-captions"));
+});
+
+test("YouTube · an automatic caption track can be the source for either or both translations", async t => {
+  const { page, menu, requests } = await use(t, youtube, function automaticSpeech() {
+    const pl = document.querySelector("#movie_player");
+    const asr = { languageCode: "en", kind: "asr", vss_id: "a.en", is_translateable: true };
+    const targets = ["ja", "fr", "hi", "ar"].map(languageCode => ({ languageCode }));
+    let selected = {};
+    pl.getOption = (_, key) => ({ tracklist: [asr], translationLanguages: targets, track: selected })[key];
+    pl.setOption = (_, key, track) => {
+      if (key !== "track") return;
+      selected = track;
+      if (!track?.languageCode) return;
+      const params = new URLSearchParams({ v: "fixture", kind: "asr", lang: track.languageCode });
+      if (track.translationLanguage) params.set("tlang", track.translationLanguage.languageCode);
+      fetch("/api/timedtext?" + params);
+    };
+  });
+  await toggle(menu);
+  await caption(menu, 0, texts.en[0]);
+  await word(menu, 1, "猫");
+  await choose(menu, "top", "Hindi", { auto: true });
+  await caption(menu, 0, texts.hi[0]);
+  await choose(menu, "bottom", "Arabic", { auto: true });
+  await caption(menu, 1, texts.ar[0]);
+  assert.deepEqual(await menu.locator(".line-note").allTextContents(), ["Auto-translate from English", "Auto-translate from English"]);
+  await click(menu, "Swap languages");
+  await caption(menu, 0, texts.ar[0]);
+  await caption(menu, 1, texts.hi[0]);
+  assert.equal(requests.filter(r => r.searchParams.get("kind") === "asr").length, 4);
+  await toggle(menu);
+  assert.equal(await page.evaluate(() => document.getElementById("movie_player").getOption("captions", "track").languageCode), undefined);
+});

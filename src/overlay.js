@@ -1,0 +1,242 @@
+import { el, btn, mark, link } from "./dom.js";
+import { Panel, colors } from "./panel.js";
+import { base, clamp } from "./common.js";
+import panelCSS from "./panel.css";
+import overlayCSS from "./overlay.css";
+
+const segmenters = new Map();
+function split(text, lang) {
+  try {
+    if (!segmenters.has(lang)) segmenters.set(lang, new Intl.Segmenter(lang, { granularity: "word" }));
+    return Array.from(segmenters.get(lang).segment(text), ({ segment }) => ({ word: segment }));
+  } catch { return text.split(/([\p{L}\p{N}\p{M}]+)/u).map(word => ({ word })); }
+}
+
+function renderTokens(tokens, reading) {
+  const frag = document.createDocumentFragment();
+  for (const token of tokens) {
+    const { word, roman } = token;
+    if (!/[\p{L}\p{N}]/u.test(word)) { frag.append(word); continue; }
+    let annotation = "";
+    if (reading === "roman") annotation = roman;
+    if (reading === "kana" && /\p{Script=Han}/u.test(word)) annotation = token.reading;
+    const node = el(annotation ? "ruby" : "span", "word", word);
+    node.token = token;
+    if (annotation) node.append(el("rt", "", annotation));
+    frag.append(node);
+  }
+  return frag;
+}
+
+export class Overlay {
+  constructor(app, video, container) {
+    this.app = app;
+    this.video = video;
+    this.container = container;
+    this.controller = new AbortController();
+    const { signal } = this.controller;
+    this.host = el("twin-captions-player");
+    this.host.style.cssText = "position:absolute;inset:0;pointer-events:none;display:block;z-index:2147483600;";
+    this.root = this.host.attachShadow({ mode: "open" });
+    this.ui = el("div", "app");
+    if (container.matches("[data-uia='nf-player-wrapper']")) this.ui.classList.add("netflix-preview");
+    this.launcher = btn("Twin Captions (Alt+C)", null, () => this.openPanel(), "launcher");
+    this.launcher.replaceChildren(mark());
+    this.lines = el("div", "subtitles");
+    this.rows = [el("div", "caption"), el("div", "caption")];
+    this.hint = btn("Reveal bottom line", "down", () => this.reveal(), "reveal", true);
+    this.hint.title = "Reveal until the next line (Alt+R)";
+    this.hint.append(el("kbd", "", "Alt + R"));
+    this.hint.hidden = true;
+    this.lines.append(...this.rows, this.hint);
+    this.panelEl = el("div", "player-panel");
+    this.card = el("div", "lookup");
+    this.toast = el("div", "toast");
+    this.toast.setAttribute("role", "status");
+    this.panelEl.hidden = this.card.hidden = this.toast.hidden = true;
+    this.ui.append(this.lines, this.launcher, this.card, this.panelEl, this.toast);
+    this.root.append(el("style", "", panelCSS + overlayCSS), this.ui);
+    this.container.append(this.host);
+    this.panel = new Panel(this.panelEl, (cmd, value) => app.command(cmd, value), () => this.closePanel());
+    this.tokens = new Map();
+    this.last = ["", ""];
+    for (const type of ["click", "dblclick", "pointerdown", "mousedown", "mouseup", "keydown", "keyup", "keypress", "wheel"]) {
+      this.ui.addEventListener(type, event => event.stopPropagation());
+    }
+    this.ui.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !this.card.hidden) { this.closeWord(); event.preventDefault(); }
+    });
+    this.lines.addEventListener("click", event => {
+      const token = event.target.closest(".word")?.token;
+      if (token) this.lookup(this.rows.indexOf(event.target.closest(".caption")), token);
+    });
+    this.lines.addEventListener("pointerenter", () => {
+      if (app.prefs.hover && !video.paused) { this.hoverPaused = true; video.pause(); }
+    });
+    this.lines.addEventListener("pointerleave", () => {
+      if (this.hoverPaused && this.card.hidden && video.paused) video.play().catch(() => {});
+      this.hoverPaused = false;
+    });
+    this.container.addEventListener("pointermove", () => this.showButton(), { signal });
+    document.addEventListener("pointerdown", event => {
+      if (event.composedPath().includes(this.host)) return;
+      this.closePanel();
+      this.closeWord();
+    }, { signal, capture: true });
+    video.addEventListener("play", () => { this.closeWord(false); this.updateHint(); }, { signal });
+    video.addEventListener("pause", () => this.updateHint(), { signal });
+    this.resize = new ResizeObserver(() => this.style());
+    this.resize.observe(video);
+    this.style();
+    this.showButton();
+  }
+
+  showButton() {
+    this.launcher.classList.add("show");
+    clearTimeout(this.hideTimer);
+    this.hideTimer = setTimeout(() => this.launcher.classList.remove("show"), 2300);
+  }
+
+  openPanel() {
+    if (!this.panelEl.hidden) return this.closePanel();
+    this.closeWord();
+    this.panelEl.hidden = false;
+    this.launcher.hidden = true;
+    this.panel.update(this.app.status(), true);
+  }
+
+  closePanel() {
+    if (!this.panelEl.hidden) {
+      this.panelEl.hidden = true;
+      this.launcher.hidden = !this.app.prefs.controls;
+      this.showButton();
+    }
+  }
+
+  message(text) {
+    if (!this.panelEl.hidden) return;
+    this.toast.textContent = text;
+    this.toast.hidden = false;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => { this.toast.hidden = true; }, 3400);
+  }
+
+  style() {
+    const prefs = this.app.prefs;
+    const width = this.video.clientWidth || 900;
+    const size = clamp(width * .031, 16, 54) * prefs.size / 100;
+    for (const [k, v] of Object.entries({ bottom: prefs.bottom + "%", size: size + "px",
+      color: colors[prefs.accent], shade: prefs.background / 100 })) this.lines.style.setProperty("--" + k, v);
+    this.launcher.hidden = !prefs.controls || !this.panelEl.hidden;
+    this.launcher.classList.toggle("on", prefs.on);
+    this.lines.hidden = !prefs.on;
+    this.updateHint();
+  }
+
+  updateHint() {
+    const { reveal } = this.app.prefs;
+    const mask = reveal === "hint" || (reveal === "pause" && !this.video.paused);
+    const hidden = mask && !!this.bottomText && !this.revealed;
+    this.hint.hidden = !hidden;
+    this.rows[1].hidden = hidden;
+  }
+
+  reveal() {
+    if (!this.hint.hidden) {
+      this.revealed = true;
+      this.updateHint();
+    }
+  }
+
+  draw(index, text, lang) {
+    const row = this.rows[index];
+    const reading = this.app.prefs.reading;
+    const signature = [text, lang, reading].join("\u0000");
+    if (this.last[index] === signature) return;
+    this.last[index] = signature;
+    if (index === 1) {
+      this.bottomText = text;
+      this.revealed = false;
+      this.updateHint();
+    }
+    row.dir = "auto";
+    row.lang = lang || "und";
+    if (!text) { row.replaceChildren(); return; }
+    const ja = base(lang) === "ja";
+    const draw = tokens => row.replaceChildren(renderTokens(tokens, ja ? reading : "off"));
+    const saved = ja && this.tokens.get(text);
+    draw(saved || split(text, lang));
+    if (ja && !saved) {
+      chrome.runtime.sendMessage({ type: "japanese", line: text }).then(tokens => {
+        if (!Array.isArray(tokens) || !this.host.isConnected) return;
+        this.tokens.set(text, tokens);
+        if (this.tokens.size > 160) this.tokens.delete(this.tokens.keys().next().value);
+        if (this.last[index] === signature) draw(tokens);
+      }).catch(() => {});
+    }
+  }
+
+  closeWord(resume = true) {
+    if (this.card.hidden) return;
+    this.card.hidden = true;
+    this.card.replaceChildren();
+    if (resume && this.resume && this.video.paused) this.video.play().catch(() => {});
+    this.resume = false;
+  }
+
+  lookup(i, token) {
+    const { video, card, app } = this;
+    const lang = app.track(i)?.lang || "und";
+    const otherLang = app.track(1 - i)?.lang || "";
+    const { word, lemma = word, reading, roman, meaning } = token;
+    const line = app.visible[i], other = app.visible[1 - i];
+    this.resume = this.resume || this.hoverPaused || !video.paused;
+    video.pause();
+    this.closePanel();
+    const header = el("div", "lookup-head");
+    const title = el("strong", "", word);
+    title.dir = "auto";
+    title.lang = lang;
+    header.append(title);
+    const voice = window.speechSynthesis?.getVoices().find(v => v.localService && base(v.lang) === base(lang));
+    if (voice) header.append(btn("Pronounce offline", "speaker", () => {
+      const speech = new SpeechSynthesisUtterance(word);
+      speech.voice = voice;
+      speech.lang = voice.lang;
+      speech.rate = .86;
+      speechSynthesis.speak(speech);
+    }));
+    header.append(btn("Close word", "close", () => this.closeWord()));
+    card.replaceChildren(header);
+    const note = [lemma !== word && lemma, reading !== word && reading, roman].filter(Boolean).join(" · ");
+    if (note) card.append(el("div", "lemma", note));
+    if (meaning) card.append(el("p", "", meaning));
+    const actions = el("div", "look-actions");
+    const save = btn("Save word", "save", async event => {
+      if (!event.isTrusted) return;
+      const ok = await chrome.runtime.sendMessage({ type: "save", item:
+        { word, lemma, reading, meaning, lang, line, other, otherLang } }).catch(() => false);
+      save.textContent = ok ? "Saved" : "Try again";
+      save.disabled = ok;
+    }, "flat", true);
+    const target = otherLang || (base(lang) === "en" ? navigator.language : "en");
+    const dict = link("Dictionary", "https://en.wiktionary.org/wiki/" + encodeURIComponent(lemma));
+    const translate = link("Translate", "https://translate.google.com/?" + new URLSearchParams({ sl: base(lang) || "auto", tl: base(target), text: word, op: "translate" }));
+    dict.title = "Look up this word on Wiktionary";
+    translate.title = "Send just this word to Google Translate";
+    actions.append(save, dict, translate);
+    card.append(actions);
+    card.hidden = false;
+    const top = this.lines.offsetTop - card.offsetHeight - 14;
+    card.style.top = (top < 10 ? Math.min(this.ui.clientHeight - card.offsetHeight - 10, this.lines.offsetTop + this.lines.offsetHeight + 10) : top) + "px";
+  }
+
+  remove() {
+    this.controller.abort();
+    this.resize.disconnect();
+    clearTimeout(this.hideTimer);
+    clearTimeout(this.toastTimer);
+    this.host.remove();
+    this.tokens.clear();
+  }
+}

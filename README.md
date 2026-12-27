@@ -1,0 +1,71 @@
+# Twin Captions
+
+Pick two subtitle tracks for the same video on desktop YouTube or Netflix. Either line can use any language the player offers. Everything runs in Brave without a Twin Captions account or API key.
+
+## Install in Brave
+
+1. Open `brave://extensions` and enable **Developer mode**.
+2. Choose **Load unpacked** and select the `extension` directory in this project. If you have the ZIP, extract it first and select the directory containing `manifest.json`. Keep the directory in place.
+3. Refresh any existing YouTube or Netflix tabs. On a video, press **Option+C** on a Mac or **Alt+C** elsewhere, or click the Twin Captions icon in the toolbar.
+4. Switch on **Twin Captions**. Click the top and bottom rows to search by language name or code. The middle button swaps them. Choose **Off** on the bottom row for one line.
+
+The extension starts off. It remembers your choices locally and tries to reuse the pair on the next title. To update after rebuilding the same folder, click **Reload** on its Brave extensions card and refresh the video.
+
+**Try it on YouTube.** Open [Angela Duckworth’s talk](https://www.youtube.com/watch?v=H14bBuluwB8&t=47s). Select Japanese and English, then replace English with Arabic. Try swapping the pair and jumping to a different line in **Transcript**. What YouTube serves can vary by session.
+
+**Try it on Netflix.** Open [the Stranger Things title page](https://www.netflix.com/title/80057281) and expand its trailer. The Twin Captions button appears inside the expanded player. Try Japanese and English, then Brazilian Portuguese and Arabic. In an episode, choose either language from the same menu.
+
+<img src="docs/player-menu.png" alt="The player controls with Japanese above English" width="320">
+
+## Watch and study
+
+- **Languages** separates subtitles from automatically generated captions, closed captions and YouTube auto-translations. Search by a name or language code, such as `ja` or `pt-BR`. The file icon beside a row imports a subtitle file into that row. You can also drop the file onto the row in the player.
+- **Adjust timing** shifts either line in quarter-second steps. Tap the number to reset. Positive values display the line later. Timing adjustments and imported subtitles belong to the current title.
+- **Transcript** searches both languages. Select a line to play from there. Replay, loop, change speed or enable **Pause after each line**. Timing follows the first line with timestamped text.
+- **Settings** changes size, height, background, bottom-line color and Japanese readings. For listening practice, show the second line only on pause or on request. **Pause over subtitles** pauses when the pointer enters a caption.
+- **Click a word** to pause and inspect it. Japanese segmentation, hiragana, romaji and English glosses work offline. Readings and definitions can be wrong, especially for names. Local pronunciation appears when the browser has a matching on-device voice.
+- **Save word** keeps the word and its two example lines. In **Saved words**, add your own meaning in any language, filter, review flashcards or export the filtered words as a UTF-8 TSV. Review progress lasts for the current review session. Use **Again** to put a card at the end of the deck.
+
+<img src="docs/lookup.png" alt="Japanese and English captions with a local dictionary entry for cat" width="550">
+
+| Shortcut | Action |
+| --- | --- |
+| Alt + C | Open or close the player menu |
+| Alt + R | Reveal the hidden line until it changes |
+| Alt + ←, ↓, → | Previous line, replay, next line |
+| Esc | Back out of a picker or close the current panel |
+| Space, then ← or → | Show a flashcard answer, then mark Again or Got it |
+
+On macOS, Alt is the Option key. If a browser shortcut takes precedence, use the same controls in the player menu.
+
+## Availability and troubleshooting
+
+- **YouTube** supplies both its own tracks and the list of [auto-translation targets](https://support.google.com/youtube/answer/100078?hl=en). When available, auto-translation uses the other selected track as the source, or another translatable source if needed. If the caption response is empty, the extension checks for a transcript in the requested language. This also works with the combined Chapters and Transcript layout. It can briefly open and close the transcript panel for menu-specific choices. Transcript timing is approximate. An auto-translation needs text from the native player.
+- **Netflix** supports expanded public previews and regular playback. Shows and films still require normal viewing access. Its [available languages](https://help.netflix.com/en/node/101798) vary by title, episode, region and profile. When a language appears twice, choose the full track for dialogue. **Selected scenes only** covers parts of a video. Some subtitle files load only after the player selects the language. Twin Captions restores your original selection after loading them. Image-only or inaccessible subtitles cannot be used as a second text track.
+- **Waiting for player captions** means the player has been asked for visible text. Wait for dialogue. If a track stays blank, check the service’s CC or subtitle menu, press **Retry**, choose another language or import a file. At most one line can mirror live player text. A mirrored line on its own has no searchable timeline or cue controls.
+- **Import** accepts SRT, WebVTT, TTML, DFXP, plain YouTube caption XML/JSON3 and text dialogue in SSA/ASS up to 8 MiB per file. Use names such as `lesson.ja.ass` or `lesson.pt-BR.srt` so the extension can select the right word splitter and decoder. UTF-8 is preferred. UTF-16 with a byte-order mark and common legacy encodings such as Shift-JIS are also recognized. Style instructions, drawings and attachments are ignored.
+- If another subtitle extension also draws text, try turning one of the overlays off. The Twin Captions switch restores the player’s subtitle controls.
+
+## Privacy
+
+The manifest declares local storage and content scripts on `www.youtube.com` and `www.netflix.com` only. No analytics, cloud sync, extension account, browser history, cookie permission or Language Reactor service is used. Video access still goes through the streaming service.
+
+Track selection can make the player request subtitle data. The extension also requests the subtitle or transcript choices supplied by YouTube or Netflix, including Netflix subtitle delivery hosts. It may read the original YouTube transcript to check whether the service silently returned it for a different language. It keeps recent track data in memory. A page may see text displayed on it. Imported files are parsed in the browser. Their contents and names are never uploaded by the extension.
+
+Preferences and words you explicitly save are kept in extension-local storage. Saving a word also saves its sentence and the other visible language as context. No video title or URL is stored with the word. **Dictionary** opens Wiktionary and **Translate** opens Google Translate with the selected word or lemma only when you follow the link. Export anything you want to keep before removing the extension.
+
+## Development
+
+The local build is ready to load. From a clean source checkout use Node.js 24 and npm, then run the following commands.
+
+```sh
+npm ci
+npm run build
+npm test
+npm run test:live
+npm run package
+```
+
+`npm test` exercises the unpacked extension in a disposable Brave profile. It uses a silent clip and controlled YouTube and Netflix pages, including caption requests, a transcript-language menu, delayed Netflix metadata and episode navigation. `npm run test:live` tests a public YouTube talk and an expanded Netflix trailer in fresh, signed-out profiles. It needs network access and player sessions offering the relevant languages. These checks can vary by region. Set `BROWSER_PATH` to choose another Chromium browser. Packaging uses `zip` and `unzip` and verifies an explicit list of extension files.
+
+The ignored build outputs are `extension/` and `dist/twin-captions.zip`. The Japanese dictionary is built locally from pinned packages. Attribution and license files are in `extension/notices/`. See the [implementation and verification notes](docs/engineering.md) for what was inspected and tested.

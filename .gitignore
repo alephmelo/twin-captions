@@ -1,0 +1,12 @@
+.DS_Store
+.env
+.env.*
+node_modules/
+.build/
+dist/
+*.har
+*.log
+*.pem
+
+# Built from the locked packages and src/ by npm run build
+/extension/

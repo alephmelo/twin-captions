@@ -1,0 +1,64 @@
+import { build } from "esbuild";
+import { Resvg } from "@resvg/resvg-js";
+import { readFile, writeFile, readdir, copyFile, mkdir, cp, stat } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
+import { fileURLToPath } from "node:url";
+
+process.chdir(fileURLToPath(new URL("../", import.meta.url)));
+const dest = "extension/";
+for (const dir of ["", "icons", "data", "notices"]) await mkdir(dest + dir, { recursive: true });
+
+for (const file of ["manifest.json", "native.css", "popup.html", "library.html", "library.css"]) {
+  await copyFile("src/" + file, dest + file);
+}
+const svg = await readFile("src/icon.svg");
+for (const width of [16, 32, 48, 128]) {
+  const image = new Resvg(svg, { fitTo: { mode: "width", value: width } }).render();
+  await writeFile(dest + "icons/" + width + ".png", image.asPng());
+}
+await build({
+  entryPoints: ["src/player.js", "src/content.js", "src/popup.js", "src/library.js", "src/worker.js"],
+  bundle: true, outdir: dest, format: "iife", target: "chrome119", charset: "utf8",
+  loader: { ".css": "text", ".svg": "text" },
+  legalComments: "inline", logLevel: "info",
+});
+
+async function readDict(dir) {
+  const result = Object.create(null);
+  for (const file of (await readdir(dir)).sort()) {
+    if (/^dict-\d+.json$/.test(file)) Object.assign(result, JSON.parse(await readFile(dir + "/" + file)));
+  }
+  return result;
+}
+
+const deps = "node_modules/";
+const cacheName = dest + "data/ja.json.gz";
+const built = await stat(cacheName).catch(() => ({ mtimeMs: 0 }));
+if (built.mtimeMs < Math.max((await stat("package-lock.json")).mtimeMs, (await stat("scripts/build.js")).mtimeMs)) {
+  const entries = await readDict(deps + "@langle/ja/entries");
+  const meanings = await readDict(deps + "@langle/ja-en");
+  const table = Object.create(null);
+  for (const [word, entry] of Object.entries(entries)) {
+    const senses = meanings[word]?.slice(0, 2).map(pair => pair[1]).join(" · ") || "";
+    table[word] = [entry[2][0] || "", senses.slice(0, 260)];
+  }
+  for (const [word, entry] of Object.entries(entries)) {
+    for (const alternate of entry[0]) table[alternate] ??= table[word];
+  }
+  console.log("Bundled Japanese headwords", Object.keys(entries).length);
+  await writeFile(cacheName, gzipSync(JSON.stringify(table), { level: 9 }));
+}
+await cp(deps + "kuromoji/dict", dest + "data", { recursive: true, force: true });
+const notices = {
+  "kuromoji/LICENSE-2.0.txt": "kuromoji.txt",
+  "kuromoji/NOTICE.md": "ipadic.md",
+  "doublearray/LICENSE.txt": "doublearray.txt",
+  "wanakana/LICENSE": "wanakana.txt",
+  "@langle/ja/README.md": "ja.md",
+  "@langle/ja/LICENSE": "japanese-license.txt",
+  "@langle/ja-en/README.md": "ja-en.md",
+  "@langle/ja-en/LICENSE": "dictionary-license.txt",
+};
+for (const [source, name] of Object.entries(notices)) await copyFile(deps + source, dest + "notices/" + name);
+await writeFile(dest + "notices/README.txt", "Japanese morphology uses kuromoji.js and IPADIC. Romanization uses WanaKana.\n" +
+  "The adapted Japanese dictionary in data/ja.json.gz combines headwords, first readings, alternate spellings and up to two abbreviated English glosses from @langle/ja and @langle/ja-en. The dictionary is shared under CC BY-SA 4.0. See ja.md and ja-en.md for full credits, sources and links.\n");

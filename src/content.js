@@ -1,0 +1,394 @@
+import { EVENT, RESULT, movieKey, findVideo, defaults, autoPair, choice, clamp } from "./common.js";
+import { parseTrack, timeline, indexCues, cursor, active } from "./cues.js";
+import { Overlay } from "./overlay.js";
+import { fileLanguage } from "./file.js";
+
+const youtube = location.hostname === "www.youtube.com";
+const waiting = new Map();
+
+document.addEventListener(RESULT, e => {
+  if (typeof e.detail !== "string") return;
+  try {
+    const { id, data } = JSON.parse(e.detail);
+    waiting.get(id)?.(data);
+  } catch { /* Ignore unrelated page events. */ }
+});
+
+function player(cmd, key, props) {
+  return new Promise(resolve => {
+    const id = crypto.randomUUID();
+    const timer = setTimeout(() => finish(null), cmd === "load" ? 42000 : 1600);
+    function finish(data) {
+      clearTimeout(timer);
+      waiting.delete(id);
+      resolve(data);
+    }
+    waiting.set(id, finish);
+    document.dispatchEvent(new CustomEvent(EVENT, { detail: JSON.stringify({ cmd, key, id, ...props }) }));
+  });
+}
+
+function line(id = null, offset = 0) { return { id, offset, mode: "idle", cues: [] }; }
+function nativeVisible(visible) {
+  const hidden = document.documentElement.hasAttribute("data-twin-captions");
+  if (visible !== hidden) return;
+  if (visible) document.documentElement.removeAttribute("data-twin-captions");
+  else document.documentElement.setAttribute("data-twin-captions", "active");
+}
+function liveText() {
+  const selector = youtube ? "#movie_player .ytp-caption-segment" :
+    ".player-timedtext-text-container, .watch-video--timed-text-container .player-timedtext > div";
+  return Array.from(document.querySelectorAll(selector), el => el.textContent.trim()).filter(Boolean).join(" ").slice(0, 1000);
+}
+function getContainer(video) {
+  return video.closest("#movie_player, .watch-video--player-view, [data-uia='video-canvas'], [data-uia='nf-player-wrapper'], .watch-video") || video.parentElement;
+}
+
+class Session {
+  constructor(key, video, prefs) {
+    this.key = key;
+    this.video = video;
+    this.prefs = prefs;
+    this.tracks = [];
+    this.files = new Map();
+    this.lines = [line(), line()];
+    this.visible = ["", ""];
+    this.loading = false;
+    this.error = "";
+    this.version = 0;
+    this.generation = 0;
+    this.loop = -1;
+    this.index = -1;
+    this.lastTime = -1;
+    this.overlay = new Overlay(this, video, getContainer(video));
+    this.tickTimer = setInterval(() => this.tick(), 60);
+    this.nextCheck = 0;
+    this.refresh();
+  }
+
+  track(i) { return this.tracks.find(t => t.id === this.lines[i]?.id); }
+  anchor() { return this.lines.find(l => l.cues.length); }
+  inAd() { return youtube && this.overlay.container.classList.contains("ad-showing"); }
+
+  status() {
+    return {
+      key: this.key, tracks: this.tracks, prefs: this.prefs, version: this.version,
+      lines: this.lines.map(({ id, mode, offset, source, hasLive }) => ({ id, mode, offset, source, hasLive })),
+      error: this.error, loading: this.loading, waitingForVideo: this.waitingForVideo, speed: this.video.playbackRate,
+      loop: this.loop >= 0, index: this.index, hasCues: !!this.anchor(),
+    };
+  }
+
+  notify() {
+    this.version++;
+    this.overlay.style();
+    if (!this.overlay.panelEl.hidden) this.overlay.panel.update(this.status());
+  }
+
+  async refresh(force = false) {
+    if (this.refreshing || (!force && performance.now() < this.nextCheck)) return;
+    this.refreshing = true;
+    const tracks = await player("list", this.key);
+    this.refreshing = false;
+    if (this.done || !Array.isArray(tracks)) return;
+    this.nextCheck = performance.now() + (tracks.length ? (youtube ? 12000 : 4500) : 900);
+    const sig = tracks.map(t => [t.id, t.lang, t.hasText, t.canSelect, t.kind].join("/")).join(",");
+    if (!force && sig === this.signature) return;
+    const initial = this.signature == null;
+    const previous = this.tracks;
+    this.signature = sig;
+    this.tracks = tracks.concat([...this.files.values()].map(item => item.track));
+    const suggested = autoPair(this.tracks, this.prefs);
+    const next = this.lines.map((l,i) => this.track(i) ? l : line(suggested[i]?.id));
+    if (next[0].id === next[1].id && next[0].id) next[1] = line();
+    // Loading a Netflix language can extend the catalog a moment later. Keep
+    // both active lines, the loop point and open lookup when only metadata changed.
+    const unchanged = next.every((l, i) => this.lines[i].id === l.id);
+    const retryable = next.some((l, i) => {
+      if (!["missing", "live"].includes(l.mode)) return false;
+      const old = previous.find(t => t.id === l.id);
+      const current = this.track(i);
+      return (current?.hasText && !old?.hasText) || (current?.canSelect && !old?.canSelect);
+    });
+    this.lines = next;
+    if (!force && !initial && unchanged && !retryable) {
+      if (!this.overlay.panelEl.hidden) this.overlay.panel.update(this.status());
+      return;
+    }
+    this.load(force);
+  }
+
+  reset() {
+    this.generation++;
+    this.loop = this.index = this.lastTime = -1;
+    this.pausedEnd = null;
+    this.error = "";
+    this.loading = false;
+    this.waitingForVideo = false;
+    this.lines = this.lines.map(l => line(l.id, l.offset));
+    this.visible = ["", ""];
+    this.overlay.closeWord(false);
+    if (!this.prefs.on) this.overlay.tokens.clear();
+    this.overlay.draw(0, "", "");
+    this.overlay.draw(1, "", "");
+    nativeVisible(true);
+  }
+
+  async load(retry = false) {
+    this.reset();
+    const generation = this.generation;
+    if (!this.prefs.on || !this.lines.some(l => l.id)) {
+      player("off", this.key);
+      this.notify();
+      return;
+    }
+    this.loading = true;
+    this.waitingForVideo = this.inAd();
+    this.notify();
+    if (this.waitingForVideo) return;
+    const ids = this.lines.map(l => this.files.has(l.id) ? null : l.id);
+    const result = await player("load", this.key, { ids, retry });
+    if (this.done || generation !== this.generation) return;
+    this.loading = false;
+    for (const [i, l] of this.lines.entries()) {
+      if (!l.id) continue;
+      const source = this.files.get(l.id) || result?.[i];
+      l.cues = indexCues(timeline(Array.isArray(source?.cues) ? source.cues : []));
+      l.mode = l.cues.length ? source.mode : source?.mode === "live" ? "live" : "missing";
+      l.source = source?.source;
+    }
+    const missing = this.lines.some(l => l.mode === "missing");
+    if (missing) this.error = "A track didn’t load. Try CC or import a file.";
+    this.liveSince = performance.now();
+    this.tick();
+    this.notify();
+    if (missing) this.overlay.message(this.error);
+  }
+
+  prefsChanged(next, fromStorage = false) {
+    const previous = this.prefs;
+    const changed = previous.single !== next.single || previous.pair.some((p, i) => {
+      const current = next.pair[i];
+      return p?.lang !== current?.lang || p?.kind !== current?.kind || p?.variant !== current?.variant;
+    });
+    // chrome.storage may return object keys in a different order.
+    if (fromStorage && !changed && Object.keys(defaults).every(k => k === "pair" || next[k] === previous[k])) return;
+    this.prefs = next;
+    if (!fromStorage) this.persist();
+    if (fromStorage && changed && !this.files.size) {
+      this.lines = autoPair(this.tracks, next).map(t => line(t?.id));
+    }
+    if (next.on !== previous.on || changed) this.load();
+    else {
+      this.lastTime = -1;
+      this.notify();
+      this.tick();
+    }
+  }
+
+  persist() {
+    chrome.storage.local.set({ prefs: this.prefs }).catch(() => this.overlay.message("Couldn’t save preferences."));
+  }
+
+  rememberPair() {
+    // Capture both displayed choices when either changes. Keep local filenames
+    // and imported text in this tab, never in the saved preferences.
+    const pair = this.lines.map((l, i) => this.files.has(l.id) ? this.prefs.pair[i] : choice(this.track(i)));
+    const single = this.files.size ? this.prefs.single : !this.lines[1].id;
+    this.prefs = { ...this.prefs, pair, on: true, single };
+    this.persist();
+    this.load();
+  }
+
+  choose(i, id) {
+    if (id && !this.tracks.some(t => t.id === id)) return;
+    if (id && this.lines[1 - i].id === id && this.lines[i].id) return this.swap();
+    this.lines[i] = line(id);
+    this.rememberPair();
+  }
+
+  swap() {
+    if (!this.lines.every(l => l.id)) return;
+    this.lines.reverse();
+    this.rememberPair();
+  }
+
+  upload({ i, name, body }) {
+    const cues = parseTrack(body);
+    if (!cues.length) return false;
+    const id = "file:" + crypto.randomUUID();
+    const basename = name.replace(/\.[^.]+$/, "");
+    const lang = fileLanguage(name, this.track(i)?.lang);
+    const track = { id, label: basename.slice(0, 100), kind: "file", lang };
+    this.files.set(id, { track, cues, mode: "file" });
+    this.tracks.push(track);
+    this.choose(i, id);
+    return true;
+  }
+
+  transcript() {
+    const anchor = this.anchor();
+    if (!anchor) return [];
+    const secondary = this.lines.find(l => l !== anchor);
+    return anchor.cues.map(c => {
+      const time = Math.max(0, c.start + anchor.offset);
+      const mid = time + (c.end - c.start) * .5;
+      const other = active(secondary.cues, mid - secondary.offset).map(r => r.text).join(" ");
+      return { time, text: c.text, other };
+    });
+  }
+
+  async jump(index, play = true) {
+    const a = this.anchor();
+    if (!a?.cues.length) return;
+    const i = clamp(index, 0, a.cues.length - 1);
+    if (this.loop >= 0) this.loop = i;
+    const time = Math.max(0, a.cues[i].start + a.offset + .015);
+    this.lastTime = -1;
+    this.pausedEnd = null;
+    const moved = await player("seek", this.key, { value: time });
+    if (!moved && !this.done) {
+      this.loop = -1;
+      this.error = "Seeking isn’t ready. Try the player’s timeline.";
+      this.notify();
+      this.overlay.message(this.error);
+      return;
+    }
+    if (play && !this.done) this.video.play().catch(() => {});
+    this.tick();
+  }
+
+  async command(cmd, value) {
+    if (this.done) return null;
+    switch (cmd) {
+      case "prefs": this.prefsChanged({ ...this.prefs, ...value }); break;
+      case "choose": this.choose(value.i, value.id); break;
+      case "swap": this.swap(); break;
+      case "import": {
+        const imported = this.upload(value);
+        return { ...this.status(), imported };
+      }
+      case "retry": await this.refresh(true); break;
+      case "offset":
+        this.lines[value.i].offset = clamp(value.n, -90, 90);
+        this.lastTime = -1;
+        this.tick();
+        this.notify();
+        break;
+      case "speed": this.video.playbackRate = value; this.notify(); break;
+      case "previous": await this.jump(this.index - 1); break;
+      case "replay": await this.jump(this.index); break;
+      case "next": await this.jump(this.index + 1); break;
+      case "jump": await this.jump(value); break;
+      case "loop":
+        this.loop = this.loop >= 0 || !this.anchor() ? -1 : Math.max(0, this.index);
+        if (this.loop >= 0) await this.jump(this.loop);
+        this.notify();
+        break;
+      case "transcript": return this.transcript();
+    }
+    return this.status();
+  }
+
+  tick() {
+    if (!this.prefs.on || this.done) return;
+    if (this.waitingForVideo && !this.inAd()) { this.refresh(true); return; }
+    if (this.loading) return;
+    const { video, overlay } = this;
+    const ad = this.inAd();
+    if (overlay.lines.hidden !== ad) overlay.lines.hidden = ad;
+    if (ad) { this.lastTime = -1; nativeVisible(true); return; }
+    const time = video.currentTime;
+    const anchor = this.anchor();
+    const index = anchor ? cursor(anchor.cues, time - anchor.offset) : -1;
+    const before = this.index;
+    if (time === this.lastTime && !this.lines.some(l => l.mode === "live")) return;
+    if (this.pausedEnd != null && (time > this.pausedEnd + .45 || time < this.pausedEnd - .25)) this.pausedEnd = null;
+    const previous = anchor?.cues[this.loop >= 0 ? this.loop : before];
+    if (previous && !video.paused && !video.seeking && this.lastTime >= 0 && time - this.lastTime < 1) {
+      const end = previous.end + anchor.offset;
+      if (this.lastTime < end && time >= end - .02) {
+        if (this.loop >= 0) { this.jump(this.loop); return; }
+        if (this.prefs.pause && end !== this.pausedEnd) {
+          video.pause();
+          this.lastTime = -1;
+          // Hold the just-finished line on screen while the user studies it.
+          player("seek", this.key, { value: Math.max(previous.start + anchor.offset, end - .07, 0) });
+          this.pausedEnd = end;
+          return;
+        }
+      }
+    }
+    this.index = index;
+    this.lastTime = time;
+    let liveMissing = false;
+    for (const [i, l] of this.lines.entries()) {
+      const content = l.mode === "live" ? liveText() : active(l.cues, time - l.offset).map(c => c.text).join("\n");
+      if (l.mode === "live" && content && !l.hasLive) { l.hasLive = true; this.notify(); }
+      if (l.mode === "live" && !l.hasLive) liveMissing = true;
+      this.visible[i] = content;
+      overlay.draw(i, content, this.track(i)?.lang);
+    }
+    nativeVisible(!anchor && !this.visible.some(Boolean));
+    if (liveMissing && !this.error && !video.paused && performance.now() - this.liveSince > 12000) {
+      this.error = "Waiting for player captions. Try CC or import a file.";
+      this.notify();
+      overlay.message(this.error);
+    } else if (!liveMissing && this.error.startsWith("Waiting")) { this.error = ""; this.notify(); }
+    if (index !== before && !overlay.panelEl.hidden) overlay.panel.update(this.status());
+  }
+
+  dispose() {
+    this.done = true;
+    clearInterval(this.tickTimer);
+    this.overlay.remove();
+    nativeVisible(true);
+    player("off", this.key);
+  }
+}
+
+async function initialize() {
+  let session;
+  let prefs = { ...defaults, ...(await chrome.storage.local.get("prefs")).prefs };
+  function discover() {
+    const key = movieKey();
+    const video = key && findVideo();
+    if (session && (!video || session.key !== key || session.video !== video || !session.overlay.host.isConnected)) {
+      session.dispose();
+      session = null;
+    }
+    if (!video || !video.parentElement) return;
+    if (!session) session = new Session(key, video, prefs);
+    else session.refresh();
+  }
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !changes.prefs) return;
+    prefs = { ...defaults, ...changes.prefs.newValue };
+    session?.prefsChanged(prefs, true);
+  });
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+    if (sender.id !== chrome.runtime.id || !msg?.cmd || !session) return;
+    session.command(msg.cmd, msg.value).then(reply).catch(() => reply(null));
+    return true;
+  });
+
+  document.addEventListener("keydown", event => {
+    if (!event.altKey || !session || event.metaKey || event.ctrlKey || event.shiftKey || event.repeat ||
+      event.target?.matches?.("input, textarea, select, [contenteditable=true]")) return;
+    const action = { ArrowLeft: "previous", ArrowDown: "replay", ArrowRight: "next" }[event.code];
+    if (event.code === "KeyC") session.overlay.openPanel();
+    else if (event.code === "KeyR" && !session.overlay.hint.hidden) session.overlay.reveal();
+    else if (action && session.anchor()) session.command(action);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+  document.addEventListener("yt-navigate-finish", discover);
+  document.addEventListener("loadedmetadata", () => { if (session) session.nextCheck = 0; discover(); }, true);
+  window.addEventListener("pageshow", discover);
+  window.addEventListener("pagehide", () => { session?.dispose(); session = null; });
+  setInterval(discover, 1200);
+  discover();
+}
+initialize();

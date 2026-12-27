@@ -1,0 +1,23 @@
+{
+  "name": "twin-captions",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node --test tests/*.test.js",
+    "test:live": "node --test --test-concurrency=1 tests/*.live.js",
+    "package": "npm run build && node scripts/package.js",
+    "pretest": "npm run build",
+    "pretest:live": "npm run build"
+  },
+  "devDependencies": {
+    "@langle/ja": "2026.1225.0",
+    "@langle/ja-en": "2026.1223.1",
+    "@resvg/resvg-js": "2.6.2",
+    "esbuild": "0.28.2",
+    "kuromoji": "0.1.2",
+    "playwright": "1.66.1",
+    "wanakana": "5.3.1"
+  }
+}
