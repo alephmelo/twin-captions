@@ -22,6 +22,39 @@ async function use(t, url, custom) {
   return b;
 }
 
+test("Offline · browse English packs from the idle popup and a player without downloading anything", async t => {
+  const b = await launch();
+  const { context, menu, open, popup } = b;
+  t.after(async () => { await context.close(); assert.deepEqual(b.errors, []); });
+  await click(popup, "Offline");
+  const search = popup.getByRole("searchbox", { name: "Search language packs" });
+  await search.fill("Deutsch");
+  const german = popup.getByRole("button", { name: "Download German" });
+  await german.waitFor();
+  assert.match(await popup.locator(".pack-row").innerText(), /37\.3 MB/);
+  for (const [term, expected] of [["日本語", "Japanese"], ["pt-BR", "Portuguese"], ["zh-TW", "Traditional"]]) {
+    await search.fill(term);
+    assert.match(await popup.locator(".pack-row").innerText(), new RegExp(expected));
+  }
+  await search.fill("English");
+  await popup.getByText("No matching language pack.").waitFor();
+  await click(popup, "Languages");
+  await popup.getByText("Choose two languages").waitFor();
+  const requests = await simulate(b, youtube);
+  await open();
+  await click(menu, "Offline");
+  await menu.getByText("Current subtitles").waitFor();
+  assert.match(await menu.locator(".pack-row").first().innerText(), /Japanese/);
+  // A page can reach into an open shadow root. Its synthetic clicks must not
+  // trigger downloads even when the real user has the panel open.
+  await menu.getByRole("button", { name: "Download Japanese" }).evaluate(button => button.click());
+  await click(menu, "Languages");
+  await click(menu, "Offline");
+  await menu.getByRole("button", { name: "Download Japanese" }).waitFor();
+  assert.deepEqual((await popup.evaluate(() => chrome.storage.local.get("packs"))).packs, {});
+  assert.equal(requests.filter(r => r.pathname.includes("timedtext")).length, 0);
+});
+
 // Use the browser's real extension lifecycle. A page refresh alone cannot
 // reproduce a content script running after its extension has gone away.
 async function changeExtension({ context, popup }, action) {

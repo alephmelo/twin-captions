@@ -3,6 +3,7 @@ import { defaults, language, sliders } from "./common.js";
 import { decodeFile } from "./file.js";
 import { MAX_BYTES, timeLabel } from "./cues.js";
 import { sendMessage } from "./runtime.js";
+import { PackPanel } from "./pack-panel.js";
 
 const kinds = { sub: "Subtitles", cc: "Closed captions", asr: "Auto-generated", forced: "Selected scenes only", auto: "Auto-translate", file: "Local file" };
 const lineName = ["Top line", "Bottom line"];
@@ -74,13 +75,13 @@ export class Panel {
       this.key = state.key;
       this.timingOpen = null;
       this.selector = -1;
-      this.tab = "Languages";
+      if (this.tab !== "Offline") this.tab = "Languages";
     }
     this.state = state;
     if (this.selector !== -1) return;
     // Keep the native slider or picker alive through player updates and
     // popup polling, including when a track finishes loading mid-drag.
-    if (!changed && prev && this.tab === "Settings") {
+    if (!changed && prev && ["Settings", "Offline"].includes(this.tab)) {
       for (const [key, update] of this.settingsFields) {
         if (state.prefs[key] !== prev.prefs[key]) update(state.prefs[key]);
       }
@@ -97,15 +98,19 @@ export class Panel {
 
   empty() {
     this.state = null;
-    this.settingsFields.clear();
+    this.selector = -1;
     this.key = "";
-    const header = this.header();
+    if (this.tab !== "Offline") this.tab = "Languages";
+    this.draw();
+  }
+
+  start(body) {
     const card = el("div", "start");
     card.append(el("h2", "", "Choose two languages"), el("p", "", "Open a YouTube or Netflix video. If it’s already open, refresh the tab."));
     const sites = el("div", "sites");
     sites.append(link("YouTube", "https://www.youtube.com/"), link("Netflix", "https://www.netflix.com/browse"));
     card.append(sites);
-    this.node.replaceChildren(header, card, this.footer());
+    body.append(card);
   }
 
   header() {
@@ -139,15 +144,19 @@ export class Panel {
 
   draw() {
     this.settingsFields.clear();
+    this.packs = null;
     const nav = el("nav", "tabs");
-    for (const name of ["Languages", "Transcript", "Settings"]) {
+    const tabs = this.state ? ["Languages", "Transcript", "Offline", "Settings"] : ["Languages", "Offline"];
+    for (const name of tabs) {
       const node = btn(name, null, () => { this.tab = name; this.draw(); }, "tab");
       node.setAttribute("aria-pressed", String(this.tab === name));
       nav.append(node);
     }
     const body = el("div", "panel-body");
     this.node.replaceChildren(this.header(), nav, body, this.footer());
-    if (this.tab === "Languages") this.languages(body);
+    if (this.tab === "Offline") this.packs = new PackPanel(body, this.state);
+    else if (!this.state) this.start(body);
+    else if (this.tab === "Languages") this.languages(body);
     else if (this.tab === "Settings") this.settings(body);
     else this.transcript(body);
   }

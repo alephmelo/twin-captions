@@ -5,6 +5,9 @@ import { el, watchInterfaceFont } from "./dom.js";
 document.head.append(el("style", "", css));
 watchInterfaceFont();
 const panel = new Panel(document.querySelector("#popup"), send);
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.packs) panel.packs?.update(changes.packs.newValue || {});
+});
 let target;
 let adjustment = 0;
 

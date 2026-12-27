@@ -30,6 +30,20 @@ export function normalized(code) {
 }
 export function base(code) { return normalized(code).split("-")[0]; }
 
+// Model IDs describe the source. Keep player language tags (including region)
+// intact for subtitle selection, pronunciation and saved words.
+export function packCode(lang) {
+  const code = base(lang);
+  if (code === "zh") {
+    try { return new Intl.Locale(normalized(lang)).maximize().script === "Hant" ? "zh-Hant" : "zh-Hans"; }
+    catch { return "zh-Hans"; }
+  }
+  if (["bs", "hr", "sr", "cnr", "sh"].includes(code)) return "hbs";
+  if (code === "no") return "nb";
+  if (code === "fil") return "tl";
+  return code;
+}
+
 export function choice(track) {
   if (!track) return null;
   return { lang: track.lang, kind: track.kind, variant: track.variant || "" };

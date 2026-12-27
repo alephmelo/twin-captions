@@ -534,7 +534,9 @@ async function initialize() {
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "local" || !changes.prefs) return;
+    if (area !== "local") return;
+    if (changes.packs) session?.overlay.panel.packs?.update(changes.packs.newValue || {});
+    if (!changes.prefs) return;
     prefs = preferences(changes.prefs.newValue);
     session?.prefsChanged(prefs, true);
   });
