@@ -7,6 +7,24 @@ dist/
 *.har
 *.log
 *.pem
+.npmrc
+*.key
+*.p12
+
+# Local browser state and test recordings
+playwright/.auth/
+playwright-report/
+test-results/
+
+# Personal vocabulary exports and subtitle files
+*.tsv
+*.srt
+*.vtt
+*.ttml
+*.dfxp
+*.json3
+*.ass
+*.ssa
 
 # Built from the locked packages and src/ by npm run build
 /extension/
