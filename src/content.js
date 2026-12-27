@@ -373,6 +373,7 @@ class Session {
 // previous color the same neutral second line as a new installation.
 function preferences(saved = {}) {
   const { accent, ...current } = saved;
+  if (current.typeface === "geist") current.typeface = defaults.typeface;
   return { ...defaults, tone: accent === "white" ? "white" : defaults.tone, ...current };
 }
 

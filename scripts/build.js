@@ -18,7 +18,7 @@ const { outputFiles } = await build({
   loader: { ".woff2": "dataurl" }, target: "chrome119",
 });
 const fonts = outputFiles[0].text
-  .replaceAll("Geist Variable", "TC Geist")
+  .replaceAll("Source Sans 3 Variable", "TC Source Sans 3")
   .replaceAll("Source Serif 4 Variable", "TC Source Serif 4");
 await writeFile(dest + "fonts.css", fonts);
 
@@ -61,7 +61,7 @@ if (built.mtimeMs < Math.max((await stat("package-lock.json")).mtimeMs, (await s
 }
 await cp(deps + "kuromoji/dict", dest + "data", { recursive: true, force: true });
 const notices = {
-  "@fontsource-variable/geist/LICENSE": "geist.txt",
+  "@fontsource-variable/source-sans-3/LICENSE": "source-sans-3.txt",
   "@fontsource-variable/source-serif-4/LICENSE": "source-serif-4.txt",
   "kuromoji/LICENSE-2.0.txt": "kuromoji.txt",
   "kuromoji/NOTICE.md": "ipadic.md",
@@ -73,6 +73,6 @@ const notices = {
   "@langle/ja-en/LICENSE": "dictionary-license.txt",
 };
 for (const [source, name] of Object.entries(notices)) await copyFile(deps + source, dest + "notices/" + name);
-await writeFile(dest + "notices/README.txt", "Geist and Source Serif 4 are bundled via Fontsource under the SIL Open Font License. See geist.txt and source-serif-4.txt.\n" +
+await writeFile(dest + "notices/README.txt", "Source Sans 3 and Source Serif 4 are bundled via Fontsource under the SIL Open Font License. See source-sans-3.txt and source-serif-4.txt.\n" +
   "Japanese morphology uses kuromoji.js and IPADIC. Romanization uses WanaKana.\n" +
   "The adapted Japanese dictionary in data/ja.json.gz combines headwords, first readings, alternate spellings and up to two abbreviated English glosses from @langle/ja and @langle/ja-en. The dictionary is shared under CC BY-SA 4.0. See ja.md and ja-en.md for full credits, sources and links.\n");

@@ -62,6 +62,8 @@ test("Live Brave · Netflix trailer, full Japanese, swap, seek and another langu
   await captions.first().locator("rt").first().waitFor();
   await captions.nth(1).filter({ hasText: /[a-z]{2}/i }).waitFor();
   assert.ok(await showsFont(captions.nth(1)), "Netflix should render the packaged font.");
+  assert.ok(await showsFont(panel.locator("h1"), "TC Source Serif 4"));
+  assert.ok(await showsFont(button("Settings")));
   await button("Languages").click();
   const sizes = () => captions.evaluateAll(rows => rows.map(row => parseFloat(getComputedStyle(row).fontSize)));
   const initial = await sizes();

@@ -51,7 +51,8 @@ test("YouTube · local Japanese readings, word lookup, saving, export and deleti
   const library = await opened;
   await library.waitForURL(url + "library.html");
   await library.getByRole("heading", { name: "猫" }).waitFor();
-  assert.ok(await showsFont(library.locator("h1")));
+  assert.ok(await showsFont(library.locator("h1"), "TC Source Serif 4"));
+  assert.ok(await showsFont(library.getByRole("searchbox")));
   assert.match(await library.locator("article").innerText(), /The cat eats fish/);
   await library.getByRole("searchbox").fill("unknown");
   assert.equal(await library.locator("article").count(), 0);
@@ -732,11 +733,71 @@ test("Caption size · keyboard adjustments, limits, reset and text entry", async
   }
 });
 
+test("Interface font · menus, lookup, review and the idle popup follow one choice independently of subtitles", async t => {
+  const { page, context, menu, open, popup, requests } = await use(t, netflix);
+  const serif = "TC Source Serif 4", sans = "TC Source Sans 3";
+  await toggle(menu);
+  await caption(menu, 0, texts.en[0]);
+  const line = menu.locator(".caption").first();
+  const count = requests.length;
+  await click(menu, "Close panel");
+  await line.getByText("fish", { exact: true }).click();
+  assert.ok(await showsFont(menu.locator(".lookup-head strong"), serif));
+  assert.ok(await showsFont(menu.getByRole("link", { name: "Translate" }), sans));
+  await click(menu, "Save word");
+  await menu.getByText("Saved", { exact: true }).waitFor();
+  await click(menu, "Close word");
+  await open();
+  const opened = context.waitForEvent("page");
+  await click(menu, "Saved words");
+  const library = await opened;
+  await click(library, "Review");
+  const dialog = library.getByRole("dialog");
+  await dialog.getByRole("heading", { name: "fish" }).waitFor();
+  assert.ok(await showsFont(dialog.locator("h2"), serif));
+  assert.ok(await showsFont(dialog.getByRole("button", { name: "Show answer" }), sans));
+
+  await page.bringToFront();
+  await popup.reload();
+  await click(popup, "Settings");
+  await click(menu, "Settings");
+  for (const [mode, font] of [["system", "system-ui"], ["sans", sans], ["serif", serif]]) {
+    await popup.getByLabel("Interface font").selectOption(mode);
+    await library.locator('body[data-interface-font="' + mode + '"]').waitFor();
+    assert.ok(await showsFont(popup.locator("h1"), font));
+    assert.ok(await showsFont(popup.getByLabel("Subtitle font"), font));
+    assert.ok(await showsFont(menu.getByLabel("Interface font"), font));
+    assert.ok(await showsFont(dialog.locator("h2"), font));
+    assert.ok(await showsFont(dialog.getByRole("button", { name: "Show answer" }), font));
+    assert.ok(await showsFont(line, sans));
+    assert.ok(await popup.locator(".settings").evaluate(n => n.scrollWidth === n.clientWidth && n.scrollHeight === n.clientHeight));
+  }
+  await menu.getByLabel("Subtitle font").selectOption("system");
+  assert.ok(await showsFont(line, "system-ui"));
+  assert.ok(await showsFont(menu.getByLabel("Interface font"), serif));
+  assert.equal(requests.length, count, "Changing fonts should not send any requests to the streaming service.");
+  await page.reload();
+  await caption(menu, 0, texts.en[0]);
+  await open();
+  await click(menu, "Settings");
+  assert.equal(await menu.getByLabel("Interface font").inputValue(), "serif");
+  assert.equal(await menu.getByLabel("Subtitle font").inputValue(), "system");
+  await click(menu, "Close panel");
+  await line.getByText("fish", { exact: true }).click();
+  assert.ok(await showsFont(menu.getByRole("link", { name: "Translate" }), serif));
+
+  await page.evaluate(() => { history.pushState(null, "", "/browse"); });
+  await menu.waitFor({ state: "detached" });
+  await popup.reload();
+  await popup.getByText("Choose two languages").waitFor();
+  assert.ok(await showsFont(popup.getByRole("link", { name: "Netflix" }), serif));
+});
+
 test("Appearance · older color settings become grayscale and both local fonts survive reloads", async t => {
   const b = await launch();
   const { page, context, menu, open, popup } = b;
   t.after(async () => { await context.close(); assert.deepEqual(b.errors, []); });
-  await popup.evaluate(() => chrome.storage.local.set({ prefs: { on: true, accent: "mint", size: 110 } }));
+  await popup.evaluate(() => chrome.storage.local.set({ prefs: { on: true, accent: "mint", typeface: "geist", size: 110 } }));
   const requests = await simulate(b, youtube);
   const bottom = menu.locator(".caption").nth(1);
   const brightness = () => bottom.evaluate(node => getComputedStyle(node).color.match(/\d+/g).map(Number));
@@ -746,8 +807,11 @@ test("Appearance · older color settings become grayscale and both local fonts s
   const [r, g, blue] = await brightness();
   assert.ok(r === g && r === blue && r >= 200 && r < 255, "Use a neutral, readable second line.");
   await open();
-  assert.ok(await showsFont(menu.locator("h1")));
+  assert.ok(await showsFont(menu.locator("h1"), "TC Source Serif 4"));
   await click(menu, "Settings");
+  assert.equal(await menu.getByLabel("Interface font").inputValue(), "mixed");
+  assert.equal(await menu.getByLabel("Subtitle font").inputValue(), "sans");
+  assert.ok(await showsFont(menu.getByLabel("Interface font")));
   assert.equal(await menu.getByLabel("Text size").inputValue(), "110");
   assert.equal(await menu.getByLabel("Bottom line tone").inputValue(), "soft");
   await menu.getByLabel("Subtitle font").selectOption("serif");
@@ -760,12 +824,13 @@ test("Appearance · older color settings become grayscale and both local fonts s
   await page.bringToFront();
   await popup.reload();
   await click(popup, "Settings");
-  assert.ok(await showsFont(popup.locator("h1")));
+  assert.ok(await showsFont(popup.locator("h1"), "TC Source Serif 4"));
+  assert.ok(await showsFont(popup.getByLabel("Subtitle font")));
   assert.equal(await popup.getByLabel("Bottom line tone").inputValue(), "silver");
   assert.equal(await popup.getByLabel("Subtitle font").inputValue(), "serif");
   await popup.getByLabel("Bottom line tone").selectOption("white");
   assert.deepEqual(await brightness(), [255, 255, 255]);
-  await popup.getByLabel("Subtitle font").selectOption("geist");
+  await popup.getByLabel("Subtitle font").selectOption("sans");
   assert.ok(await showsFont(bottom));
   assert.ok(requests.every(r => r.hostname === "www.youtube.com" && !r.pathname.includes("font")));
 });

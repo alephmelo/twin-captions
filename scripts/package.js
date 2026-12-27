@@ -20,7 +20,7 @@ const files = [
     "unk_invoke", "unk_map", "unk_pos"].map(name => "data/" + name + ".dat.gz"),
   "data/ja.json.gz",
   ...["README.txt", "dictionary-license.txt", "japanese-license.txt", "doublearray.txt", "ipadic.md",
-    "ja.md", "ja-en.md", "kuromoji.txt", "wanakana.txt", "geist.txt", "source-serif-4.txt"].map(name => "notices/" + name),
+    "ja.md", "ja-en.md", "kuromoji.txt", "wanakana.txt", "source-sans-3.txt", "source-serif-4.txt"].map(name => "notices/" + name),
 ].sort();
 for (const file of files) {
   const local = "extension/" + file;

@@ -146,6 +146,7 @@ export class Overlay {
     const prefs = this.app.prefs;
     const width = this.video.clientWidth || 900;
     const size = clamp(width * .031, 16, 54) * prefs.size / 100;
+    this.ui.dataset.interfaceFont = prefs.interfaceFont;
     this.lines.dataset.typeface = prefs.typeface;
     this.lines.dataset.tone = prefs.tone;
     this.lines.style.setProperty("--bottom", prefs.bottom + "%");

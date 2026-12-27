@@ -1,8 +1,9 @@
 import { Panel } from "./panel.js";
 import css from "./panel.css";
-import { el } from "./dom.js";
+import { el, watchInterfaceFont } from "./dom.js";
 
 document.head.append(el("style", "", css));
+watchInterfaceFont();
 const panel = new Panel(document.querySelector("#popup"), send);
 let target;
 

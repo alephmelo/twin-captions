@@ -307,11 +307,14 @@ export class Panel {
   settings(body) {
     body.classList.add("settings");
     const { prefs } = this.state;
-    const typeface = picker("Subtitle font", [["geist", "Geist"], ["serif", "Source Serif 4"]], prefs.typeface,
+    const fonts = [["sans", "Source Sans 3"], ["serif", "Source Serif 4"], ["system", "System"]];
+    const uiFont = picker("Interface font", [["mixed", "Sans + serif"], ...fonts], prefs.interfaceFont,
+      interfaceFont => this.send("prefs", { interfaceFont }));
+    const typeface = picker("Subtitle font", fonts, prefs.typeface,
       typeface => this.send("prefs", { typeface }));
     const tone = picker("Bottom line tone", [["white", "White"], ["soft", "Soft white"], ["silver", "Silver"]], prefs.tone,
       tone => this.send("prefs", { tone }));
-    body.append(prefRow("Subtitle font", typeface), prefRow("Bottom line tone", tone));
+    body.append(prefRow("Interface font", uiFont), prefRow("Subtitle font", typeface), prefRow("Bottom line tone", tone));
     for (const [name, key, min, max, step] of [
       ["Text size", "size", sizeRange.min, sizeRange.max, sizeRange.step],
       ["Height", "bottom", 4, 60, 1], ["Background", "background", 0, 100, 5],

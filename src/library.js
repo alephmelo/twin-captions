@@ -1,9 +1,10 @@
 import css from "./panel.css";
-import { el, btn, fold, picker, searchBox, icon } from "./dom.js";
+import { el, btn, fold, picker, searchBox, icon, watchInterfaceFont } from "./dom.js";
 import { language } from "./common.js";
 import { review } from "./review.js";
 
 document.head.prepend(el("style", "", css));
+watchInterfaceFont();
 const list = document.querySelector("#list");
 const exportButton = document.querySelector("#export");
 exportButton.prepend(icon("download"));

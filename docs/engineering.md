@@ -30,7 +30,9 @@ The service integrations use changing player interfaces. When a provider stops s
 
 ## Typography
 
-The build embeds [Geist](https://fontsource.org/fonts/geist) and [Source Serif 4](https://fontsource.org/fonts/source-serif-4) as local WOFF2 subsets. The content script registers the font faces under extension-specific names so the player overlay can use them inside its shadow root. The popup and library use the same stylesheet. These fonts require no web service or new browser permissions. Both SIL Open Font License notices ship with the extension.
+The build embeds [Source Sans 3](https://fontsource.org/fonts/source-sans-3) and [Source Serif 4](https://fontsource.org/fonts/source-serif-4) as local WOFF2 subsets. The content script registers the font faces under extension-specific names so the player overlay can use them inside its shadow root. The popup and library use the same stylesheet. These fonts require no web service or new browser permissions. Both SIL Open Font License notices ship with the extension.
+
+The interface and subtitle preferences are independent. The mixed interface uses Source Sans 3 for controls and Source Serif 4 for headings and vocabulary. The popup and library listen for preference changes even when no player is active. Earlier Geist subtitle selections migrate to Source Sans 3. Tests check the loaded fonts, switch the interface during a review, and verify both settings after a reload.
 
 ## Third-party data
 

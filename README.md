@@ -17,7 +17,7 @@ The extension starts off. It remembers your choices locally and tries to reuse t
 
 **Try it on Netflix.** Open [the Stranger Things title page](https://www.netflix.com/title/80057281) and expand its trailer. The Twin Captions button appears inside the expanded player. Try Japanese and English, then Brazilian Portuguese and Arabic. In an episode, choose either language from the same menu.
 
-<img src="docs/player-menu.png" alt="The player controls with Japanese above English" width="320">
+<img src="docs/player-menu.png" alt="The player controls with Japanese above English" width="320"> <img src="docs/settings.png" alt="Settings with separate interface and subtitle fonts" width="320">
 
 ## Watch and study
 
@@ -26,7 +26,8 @@ The extension starts off. It remembers your choices locally and tries to reuse t
 - **Adjust timing** shifts either line in quarter-second steps. Tap the number to reset. Positive values display the line later. Timing adjustments and imported subtitles belong to the current title.
 - **Transcript** searches both languages. Select a line to play from there. Replay, loop, change speed or enable **Pause after each line**. Timing follows the first line with timestamped text.
 - **Settings** lets you change subtitle size, height, background opacity and Japanese readings. For listening practice, show the second line only on pause or on request. **Pause over subtitles** pauses when the pointer enters a caption.
-- **Subtitle font** switches between Geist and Source Serif 4. Japanese uses matching system fonts for the kana and kanji. **Bottom line tone** offers White, Soft white and Silver. The default is Soft white.
+- **Interface font** changes the popup, player menu, transcript, word cards and saved words together. The default **Sans + serif** pairs Source Sans 3 controls with Source Serif 4 headings. Choose **Source Sans 3**, **Source Serif 4** or **System** to use one font throughout the interface.
+- **Subtitle font** controls the two caption lines independently of the interface. Choose Source Sans 3, Source Serif 4 or your system font. Japanese uses matching system fonts for the kana and kanji. **Bottom line tone** offers White, Soft white and Silver. The default is Soft white.
 - **Click a word** to pause and inspect it. Japanese segmentation, hiragana, romaji and English glosses work offline. Readings and definitions can be wrong, especially for names. Local pronunciation appears when the browser has a matching on-device voice.
 - **Translate** opens Google Translate with the selected word on the first line and its sentence on the second. It uses the other subtitle language as the target. Context comes from the current caption, so a sentence that continues into the next caption may be incomplete.
 - **Save word** keeps the word and its two example lines. In **Saved words**, add your own meaning in any language, filter, review flashcards or export the filtered words as a UTF-8 TSV. Review progress lasts for the current review session. Use **Again** to put a card at the end of the deck.

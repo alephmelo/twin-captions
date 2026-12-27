@@ -102,6 +102,8 @@ test("Live Brave · Japanese and another supplied language on YouTube, swap and 
   await first.filter({ hasText: /[a-z]{3}/i }).waitFor();
   await second.filter({ hasText: /[a-z]{3}/i }).waitFor();
   assert.ok(await showsFont(first), "YouTube should render the packaged font.");
+  assert.ok(await showsFont(panel.locator("h1"), "TC Source Serif 4"));
+  assert.ok(await showsFont(panel.getByRole("button", { name: "Settings" })));
   assert.equal(await first.getAttribute("lang"), "pt-BR");
   assert.equal(await second.getAttribute("lang"), "pt-PT");
   await panel.getByRole("button", { name: "Close panel" }).click();

@@ -23,9 +23,10 @@
   position: absolute; bottom: var(--bottom); inset-inline: 3%; display: flex; flex-direction: column;
   align-items: center; gap: .15em; color: #fff; font-size: var(--size); user-select: text;
   text-align: center; text-shadow: 0 1px 3px #000a, 0 0 2px #0005;
-  font-family: var(--sans); font-weight: 510; letter-spacing: -.012em; line-height: 1.36;
+  font-family: var(--sans); font-weight: 520; line-height: 1.32;
 }
-.subtitles[data-typeface="serif"] .caption { font-family: var(--serif); letter-spacing: 0; line-height: 1.4 }
+.subtitles[data-typeface="serif"] .caption { font-family: var(--serif); line-height: 1.4 }
+.subtitles[data-typeface="system"] .caption { font-family: var(--system); font-weight: 500 }
 .subtitles[data-tone="white"] { --tone: #fff }
 .subtitles[data-tone="silver"] { --tone: #c2c2c2 }
 .caption {
@@ -35,7 +36,7 @@
 .caption:empty { display: none }
 .caption:nth-child(2) { color: var(--tone); font-size: .86em; font-weight: 450 }
 .caption:lang(ja), .caption:lang(zh), .caption:lang(ko) { letter-spacing: .01em; font-weight: 450 }
-.caption:lang(ja) { font-family: "TC Geist", "Hiragino Sans", "Yu Gothic Medium", "Noto Sans JP", sans-serif }
+.caption:lang(ja) { font-family: "TC Source Sans 3", "Hiragino Sans", "Yu Gothic Medium", "Noto Sans JP", sans-serif }
 .subtitles[data-typeface="serif"] .caption:lang(ja) {
   font-family: "TC Source Serif 4", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
 }
@@ -49,9 +50,9 @@
 .lookup { width: min(354px, 94%); max-height: calc(100% - 28px); overflow: auto; padding: 13px 17px 15px; user-select: text; overscroll-behavior: contain }
 .lookup-head { display: flex; gap: 7px; align-items: center }
 .lookup-head > :last-child { margin-right: -6px }
-.lookup-head strong { font-size: 23px; line-height: 1.35; font-weight: 550; letter-spacing: -.025em; flex: 1; overflow-wrap: anywhere; text-align: start }
-.lookup .lemma { font-size: 13px; font-weight: 420; color: var(--muted); margin: 2px 0 8px }
-.lookup p { line-height: 1.5; color: var(--text); margin: 5px 0 0; font-size: 14px }
+.lookup-head strong { font: 520 25px/1.3 var(--heading); letter-spacing: -.015em; flex: 1; overflow-wrap: anywhere; text-align: start }
+.lookup .lemma { font-size: 14px; color: var(--muted); margin: 2px 0 8px }
+.lookup p { line-height: 1.45; color: var(--text); margin: 5px 0 0 }
 .look-actions { display: flex; align-items: center; gap: 3px; margin-top: 15px; padding-top: 13px; border-top: 1px solid var(--rule) }
 .look-actions .flat { padding-inline: 11px; background: var(--strong); color: var(--on-strong); margin-right: auto; font-weight: 540 }
 .look-actions .flat:hover { background: #fff }
@@ -60,10 +61,11 @@
 .look-actions .text-link { padding-inline: 8px; color: #c6c6c6 }
 .look-actions .text-link:hover { color: #fff }
 .look-actions .text-link:last-child { margin-right: -8px }
-.toast { pointer-events: none; top: 16px; max-width: 80%; padding: 8px 14px; font-size: 13px; font-weight: 460; text-align: center }
+.toast { pointer-events: none; top: 16px; max-width: 80%; padding: 8px 14px; font-size: 14px; font-weight: 460; text-align: center }
 @media (max-width: 670px) { .player-tools { right: 8px; top: 8px } }
 
 .reveal {
+  font-family: var(--interface);
   pointer-events: auto; margin: 4px 0; border-radius: 7px; color: var(--tone); background: #151515ec;
   border: 1px solid #ffffff36; line-height: 1.4; font-size: clamp(13px, .48em, 18px); font-weight: 480; padding: 6px 12px;
 }
@@ -79,16 +81,17 @@
   .player-panel { --pad: 12px; --menu-width: 320px; top: 7px; right: 7px; max-height: calc(100% - 14px); border-radius: 13px }
   .player-panel .brand { padding-block: 7px 3px }
   .player-panel .brand-mark { width: 26px; height: 26px }
-  .player-panel h1 { font-size: 15px }
+  .player-panel h1 { font-size: 17px }
   .tabs { gap: 20px }
   .tab { height: 31px }
   .player-panel .panel-body { padding-block: 9px 5px }
   .line-choice { padding-block: 6px; min-height: 60px }
   .line-label { gap: 0 }
-  .line-label strong { font-size: 15px }
-  .line-meta { font-size: 11px }
+  .line-label strong { font-size: 16px }
+  .line-meta { font-size: 12px }
   .panel-footer { padding-block: 3px }
-  .status, .pref-row { min-height: 36px }
+  .status, .pref-row, .settings .pref-row { min-height: 36px }
+  .pref-row, .tab { font-size: 14px }
   .status { padding-block: 0 }
   .playback { padding-block: 3px; min-height: 37px }
   .player-panel .study { gap: 6px }

@@ -1,4 +1,14 @@
 import logo from "./icon.svg";
+import { defaults } from "./common.js";
+
+// Extension pages can be open without a video or an active player session.
+export function watchInterfaceFont() {
+  const apply = prefs => { document.body.dataset.interfaceFont = prefs?.interfaceFont || defaults.interfaceFont; };
+  chrome.storage.local.get("prefs").then(({ prefs }) => apply(prefs));
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes.prefs) apply(changes.prefs.newValue);
+  });
+}
 
 const paths = {
   close: "M6 6l12 12M6 18 18 6",
