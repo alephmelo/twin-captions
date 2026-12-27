@@ -1,4 +1,4 @@
-import models from "./models.json";
+import models from "./models.json" with { type: "json" };
 
 // The catalog ships with the extension. Never accept a URL or digest from a
 // video, a message or the download server itself.

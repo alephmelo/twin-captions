@@ -38,18 +38,19 @@ function packRow({ title, code, label, bytes }) {
   row.append(info, button);
   function update({ status, message, progress: percent } = {}) {
     const ready = status === "ready";
-    const busy = status === "downloading";
+    const busy = status === "downloading" || status === "queued";
     const action = ready ? "Remove" : busy ? "Cancel" : message ? "Retry" : "Download";
     if (action !== button.textContent) {
       button.dataset.op = ready ? "remove" : busy ? "cancel" : "download";
       button.replaceChildren(icon(ready ? "trash" : busy ? "close" : "download", 15), action);
       button.setAttribute("aria-label", action + " " + title);
-      progress.hidden = !busy;
       row.classList.toggle("installed", ready);
     }
-    note.textContent = busy ? (percent === 100 ? "Verifying…" : "Downloading · " + percent + "%")
+    progress.hidden = status !== "downloading";
+    note.textContent = status === "queued" ? "Queued · " + size(bytes)
+      : busy ? (percent === 100 ? "Verifying…" : "Downloading · " + percent + "%")
       : ready ? "Installed · " + size(bytes) : message || label;
-    if (busy) progress.value = percent;
+    if (!progress.hidden) progress.value = percent;
   }
   return { row, update };
 }
@@ -68,10 +69,10 @@ export class PackPanel {
     this.total = el("span");
     this.total.setAttribute("role", "status");
     heading.append(el("h2", "", "Offline translation"), this.total);
-    const help = el("p", "pack-help", "Download a language to translate words and captions into English on this device.");
+    this.help = el("p", "pack-help");
     const list = el("div", "pack-list");
     list.append(el("p", "muted", "Loading languages…"));
-    body.replaceChildren(heading, help, list);
+    body.replaceChildren(heading, this.help, list);
     const result = await sendMessage({ type: "offline", op: "list" });
     if (!body.isConnected) return;
     if (!result?.catalog) {
@@ -85,10 +86,11 @@ export class PackPanel {
     this.update(this.state || result.state);
     const render = query => {
       const term = fold(query);
+      const codeMatch = packCode(term);
       const groups = [[], [], []];
       for (const entry of entries) {
         const { code, search, row } = entry;
-        if (!search.includes(term) && packCode(term) !== code) continue;
+        if (!search.includes(term) && codeMatch !== code) continue;
         const group = this.current.has(code) ? 0 : this.state[code] ? 1 : 2;
         groups[group].push(row);
       }
@@ -115,6 +117,11 @@ export class PackPanel {
       if (entry.status !== item?.status || item?.status === "downloading" || !entry.row.isConnected) entry.update(item);
       entry.status = item?.status;
     }
-    this.total.textContent = bytes ? size(bytes) + " on disk" : "";
+    if (this.bytes !== bytes) {
+      this.bytes = bytes;
+      this.total.textContent = bytes ? size(bytes) + " on disk" : "";
+      this.help.textContent = bytes ? "Click a word for its meaning or choose English offline for the other subtitle line."
+        : "Download a language to translate words and captions into English on this device.";
+    }
   }
 }

@@ -110,6 +110,11 @@ test("German · close the popup mid-download, restart the translator offline and
   await menu.getByRole("link", { name: "Translate", exact: true }).waitFor();
   assert.equal(await card.count(), 0);
   assert.equal(await caption(menu, 1).innerText(), "The castle is old.");
+  await control.evaluate(() => chrome.offscreen.closeDocument());
+  await click(control, "Languages");
+  await click(control, "Offline");
+  await control.getByRole("button", { name: "Download German", exact: true }).waitFor();
+  assert.deepEqual((await control.evaluate(() => chrome.storage.local.get("packs"))).packs, {});
 });
 
 function japanesePlayer() {
