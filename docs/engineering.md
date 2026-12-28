@@ -31,6 +31,8 @@ The player sends the original subtitle text to the local worker. A generated lin
 
 ## Checks and boundaries
 
+The browser tests cover track selection by keyboard in a narrow player, filtering a transcript while changing speed and looping a line, and reviewing a long right-to-left note. The failed-download test blocks the model host in a temporary browser because page-level offline emulation leaves the extension’s offscreen document connected.
+
 The English pack tests use real downloads with controlled German and Japanese captions. They cover cancellation, closing the popup during a transfer, cold offline translation, contextual lookup, swaps, shared offsets, transcript scrolling, imported subtitles, removal and persistence. A separate integrity test supplies corrupted and oversized streams. A disposable extension copy with remote connections blocked by CSP also verified offline startup after an extension reload, failed-download recovery and removal.
 
 Signed-out Chrome for Testing sessions rendered generated English from Japanese subtitles on the public YouTube talk and Netflix trailer and translated words in context. One YouTube session could only offer waiting player text until a fresh session supplied the Japanese transcript. An offline model still needs the site or a local file to supply readable source text. Additional checks used Brazilian Portuguese and Traditional Chinese from a Taiwanese SRT. The remaining packs were checked for accessible files and matching uncompressed sizes. Translation quality varies by language.

@@ -16,7 +16,7 @@ This creates the `extension` directory. If you already have a packaged `twin-cap
 1. Open `brave://extensions` and enable **Developer mode**.
 2. Choose **Load unpacked** and select `extension` or the extracted directory containing `manifest.json`. Keep the directory in place.
 3. Refresh any existing YouTube or Netflix tabs. On a video, press **Option+C** on a Mac or **Alt+C** elsewhere, or click the Twin Captions icon in the toolbar.
-4. Switch on **Twin Captions**. Click the top and bottom rows to search by language name or code. The middle button swaps them. Choose **Off** on the bottom row for one line.
+4. Switch on **Twin Captions**. Select either row to search by language name or code. Use the button to the left of the pair to swap languages. Choose **Off** on the bottom row for one line.
 
 The extension starts off. It remembers your choices locally and tries to reuse the pair on the next title.
 
@@ -59,7 +59,7 @@ Use **Cancel** to stop a download, **Retry** after a failed transfer or **Remove
 - **Subtitle font** controls the two caption lines independently of the interface. Choose Source Sans 3, Source Serif 4 or your system font. Japanese uses matching system fonts for the kana and kanji. **Bottom line tone** offers White, Soft white and Silver. The default is Soft white.
 - **Click a word** on either line or its Japanese reading to pause and inspect it, including in fullscreen. Closing the card resumes a video that was playing and leaves a paused video paused. Japanese segmentation, hiragana, romaji and English glosses work offline. Readings and definitions can be wrong, especially for names. Local pronunciation appears when the browser has a matching on-device voice.
 - **Translate** is an optional Google Translate link for languages without an installed pack. It opens the word and sentence on separate lines using the other subtitle language as the target. With a pack, the card displays English directly. Context comes from the current caption, so a sentence that continues into the next caption may be incomplete. The highlighted meaning can cover several words or be wrong.
-- **Save word** keeps the word and its two example lines. In **Saved words**, add your own meaning in any language, filter, review flashcards or export the filtered words as a UTF-8 TSV. Review progress lasts for the current review session. Use **Again** to put a card at the end of the deck.
+- **Save word** keeps the word and its example lines. Open **Saved words** at the top of the menu and use the pencil to add a note. Search and language filters apply to both **Review** and **Export TSV**. In a review, **Again** puts the word at the end of the deck. Review progress lasts for that session.
 
 <img src="docs/lookup.png" alt="Japanese and English captions, a local dictionary entry for cat and the quick size controls" width="660">
 

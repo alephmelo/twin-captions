@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Twin Captions",
   "description": "Dual subtitles for YouTube and Netflix. Translate words and captions into English offline with optional language packs.",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "minimum_chrome_version": "119",
   "permissions": [
     "storage",
