@@ -286,11 +286,18 @@ test("YouTube · local Japanese readings, word lookup, saving, export and deleti
   assert.match(await library.locator("article").innerText(), /The cat eats fish/);
   await library.getByRole("searchbox").fill("unknown");
   assert.equal(await library.locator("article").count(), 0);
+  await click(library, "Clear filters");
+  assert.equal(await library.getByRole("searchbox").inputValue(), "");
   await library.getByRole("searchbox").fill("fish");
-  await click(library, "Add a meaning");
-  await library.getByRole("textbox", { name: "Meaning or memory hint" }).fill("gato");
-  await click(library, "Save meaning");
-  await library.getByRole("button", { name: "gato" }).waitFor();
+  await click(library, "Add note");
+  const note = library.getByRole("textbox", { name: "Note" });
+  await note.fill("gato");
+  await click(library, "Save note");
+  await library.getByText("gato", { exact: true }).waitFor();
+  await click(library, "Edit note");
+  await note.fill("cat");
+  await note.press("Escape");
+  await library.getByText("gato", { exact: true }).waitFor();
   await click(library, "Review");
   const dialog = library.getByRole("dialog");
   await dialog.getByRole("heading", { name: "猫" }).waitFor();
@@ -300,7 +307,7 @@ test("YouTube · local Japanese readings, word lookup, saving, export and deleti
   await click(dialog, "Again");
   await click(dialog, "Show answer");
   await click(dialog, "Got it");
-  await dialog.getByText("All caught up").waitFor();
+  await dialog.getByText("1 word reviewed").waitFor();
   await click(dialog, "Done");
   const saved = library.waitForEvent("download");
   await click(library, "Export TSV");
@@ -315,6 +322,49 @@ test("YouTube · local Japanese readings, word lookup, saving, export and deleti
   await library.locator(".nothing").waitFor();
   assert.equal(await library.locator("article").count(), 0);
   assert(requests.every(r => r.hostname === "www.youtube.com"));
+});
+
+test("Saved words · filter a bilingual list and review a long note in a narrow window", async t => {
+  const { menu, open, context } = await use(t, youtube);
+  await choose(menu, "bottom", "Arabic");
+  await caption(menu, 1, texts.ar[0]);
+  await menu.locator("ruby").first().waitFor();
+  await click(menu, "Close panel");
+  for (const index of [0, 1]) {
+    await menu.locator(".caption").nth(index).locator(".word").first().click();
+    await click(menu, "Save word");
+    await menu.getByText("Saved", { exact: true }).waitFor();
+    await click(menu, "Close word");
+  }
+  await open();
+  const opened = context.waitForEvent("page");
+  await click(menu, "Saved words");
+  const library = await opened;
+  await library.setViewportSize({ width: 340, height: 420 });
+  await library.getByLabel("Filter by language").selectOption("ar");
+  assert.equal(await library.locator("article").count(), 1);
+  const line = library.getByText(texts.ar[0], { exact: true });
+  assert.equal(await line.evaluate(n => getComputedStyle(n).direction), "rtl");
+  const longNote = "معنى ".repeat(70).trim();
+  await click(library, "Add note");
+  const note = library.getByRole("textbox", { name: "Note" });
+  await note.fill(longNote);
+  await note.press("Enter");
+  const edit = library.getByRole("button", { name: "Edit note" });
+  assert.ok(await edit.evaluate(n => n.matches(":focus")));
+  assert.ok(await library.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await click(library, "Review");
+  const dialog = library.getByRole("dialog");
+  const question = dialog.getByRole("button", { name: "Show answer" });
+  const before = await question.boundingBox();
+  await question.press("Space");
+  await dialog.getByText(longNote).waitFor();
+  const after = await dialog.getByRole("button", { name: "Got it" }).boundingBox();
+  assert.equal(before.y, after.y, "Revealing a long answer must leave grading controls in place.");
+  assert.ok(after.y + after.height <= 420);
+  await library.keyboard.press("ArrowRight");
+  await dialog.getByText("1 word reviewed").waitFor();
+  await click(dialog, "Done");
 });
 
 test("Translate · open the selected word and its sentence, without readings or the other subtitle", async t => {

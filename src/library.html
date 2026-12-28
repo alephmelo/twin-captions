@@ -9,21 +9,19 @@
   <link rel="stylesheet" href="library.css">
 </head>
 <body class="app">
-  <header class="top"><div class="wrap"><img src="icons/128.png" width="28" height="28" alt="">Twin Captions</div></header>
   <main class="wrap">
-    <div class="intro">
-      <div>
+    <header class="intro">
+      <div class="title">
         <h1>Saved words</h1>
-        <p id="count" aria-live="polite"></p>
+        <span id="count" role="status"></span>
       </div>
-      <div class="tools">
-        <button id="export" type="button">Export TSV</button>
-        <button id="review" type="button">Review</button>
+      <div class="tools" hidden>
+        <button id="export" type="button" class="flat" title="Export the visible words and notes before removing the extension">Export TSV</button>
+        <button id="review" type="button" class="primary">Review</button>
       </div>
-    </div>
-    <div id="filters"></div>
+    </header>
+    <div id="filters" hidden></div>
     <section id="list" aria-label="Saved words"></section>
-    <footer>Saved only in this browser. Export a copy before removing the extension.</footer>
   </main>
   <script src="library.js"></script>
 </body>

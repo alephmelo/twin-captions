@@ -151,8 +151,10 @@ h2 { font-size: 18px; font-weight: 520 }
 .search input { outline: none; width: 100%; color: var(--ink); min-width: 0; user-select: text }
 .search input::placeholder { color: var(--muted) }
 .options { height: 365px; padding: 0 calc(var(--pad) - 9px) 10px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; scroll-padding-top: 35px }
-.eyebrow, .group-label { font-weight: 540; font-size: 13px; color: var(--muted) }
-.group-label { background: var(--bg); padding: 9px 9px 7px; position: sticky; top: 0; z-index: 1 }
+.group-label {
+  font-weight: 540; font-size: 13px; color: var(--muted); background: var(--bg);
+  padding: 9px 9px 7px; position: sticky; top: 0; z-index: 1;
+}
 .option { justify-content: space-between; width: 100%; min-height: 38px; padding: 6px 9px; text-align: left; border-radius: 4px; overflow-wrap: anywhere }
 .option > div { display: flex; flex-wrap: wrap; column-gap: 9px; align-items: baseline }
 .option small, .cue-row small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px }

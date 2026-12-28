@@ -329,7 +329,7 @@ export class Overlay {
     const code = app.pack(lang);
     const translation = code ? this.translateWord(code, context) : null;
     const actions = el("div", "look-actions");
-    const save = btn("Save word", "save", async event => {
+    const save = btn("Save word", null, async event => {
       if (!event.isTrusted) return;
       save.disabled = true;
       const english = await translation;
@@ -337,8 +337,9 @@ export class Overlay {
         { word, lemma, reading, meaning: meaning || english?.word, lang, line,
           other: other || english?.sentence, otherLang: !other && english?.sentence ? "en" : otherLang } });
       save.textContent = ok ? "Saved" : "Try again";
+      save.setAttribute("aria-label", save.textContent);
       save.disabled = ok;
-    }, "flat", true);
+    }, "flat");
     const dict = link("Dictionary", "https://en.wiktionary.org/wiki/" + encodeURIComponent(lemma));
     dict.title = "Look up this word on Wiktionary";
     actions.append(save, dict);
@@ -358,7 +359,7 @@ export class Overlay {
   }
 
   async translateWord(code, context) {
-    const section = el("div", "word-translation", "Translating offline…");
+    const section = el("div", "word-translation", "Translating…");
     section.lang = "en";
     section.setAttribute("role", "status");
     this.card.append(section);
@@ -368,7 +369,7 @@ export class Overlay {
     if (result?.word) {
       section.replaceChildren(el("strong", "", result.word));
       if (result.sentence) section.append(el("p", "", result.sentence));
-    } else section.textContent = "Offline translation unavailable. Try again or check your language pack.";
+    } else section.textContent = "Translation failed. Check your language pack.";
     this.positionWord();
     return result;
   }

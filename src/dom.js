@@ -21,13 +21,12 @@ const paths = {
   file: "M6 20H4V4h10l5 5v11h-2M14 4v5h5m-8 12V12m-3 3 3-3 3 3",
   search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6",
   book: "M12 6C8 3 4 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-2-1-6-2-10 1Zm0 0v14",
-  save: "M6 3h12v18l-6-4-6 4Z",
   loop: "M4 11V9a4 4 0 0 1 4-4h12m-4-3 4 3-4 4M20 13v2a4 4 0 0 1-4 4H4m4 3-4-3 4-4",
   previous: "M6 5v14m12 0L9 12l9-7Z",
   next: "M18 5v14M6 19l9-7-9-7Z",
   replay: "M4 10a8 8 0 1 1 1 7M4 4v6h6",
   speaker: "M3 9h4l5-4v14l-5-4H3ZM16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12",
-  download: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
+  edit: "m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1Z M14 6l4 4",
   trash: "M3 6h18M9 6V3h6v3m-9 0 1 15h10l1-15m-8 4v7m4-7v7",
 };
 
@@ -57,13 +56,14 @@ export function icon(name, size = 17) {
   return svg;
 }
 
-export function btn(label, glyph, click, cls = "icon-button", showText = false) {
+export function btn(label, glyph, click, cls = "icon-button") {
   const b = el("button", cls);
   b.type = "button";
   b.setAttribute("aria-label", label);
-  if (glyph) b.append(icon(glyph));
-  if (!glyph || showText) b.append(document.createTextNode(label));
-  if (glyph && !showText) b.title = label;
+  if (glyph) {
+    b.append(icon(glyph));
+    b.title = label;
+  } else b.textContent = label;
   b.addEventListener("click", click);
   return b;
 }
