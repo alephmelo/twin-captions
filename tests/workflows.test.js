@@ -56,6 +56,27 @@ test("Offline · browse English packs from the idle popup and a player without d
   assert.equal(requests.filter(r => r.pathname.includes("timedtext")).length, 0);
 });
 
+test("Offline · retry an unreachable pack without losing search or keyboard focus", async t => {
+  const { popup, context, errors } = await launch({ blockPackDownloads: true });
+  t.after(async () => { await context.close(); assert.deepEqual(errors, []); });
+  await click(popup, "Offline");
+  const search = popup.getByRole("searchbox");
+  await search.fill("Français");
+  const download = popup.getByRole("button", { name: "Download French" });
+  assert.match(await download.getAttribute("aria-description"), /French to English, [\d.]+ MB/);
+  const retry = popup.getByRole("button", { name: "Retry French" });
+  const positions = [];
+  for (const action of [download, retry]) {
+    positions.push((await action.boundingBox()).y);
+    await action.press("Enter");
+    await retry.waitFor();
+    await popup.getByText("Download failed.").waitFor();
+    assert.ok(await retry.evaluate(button => button.matches(":focus")));
+    assert.equal(await search.inputValue(), "Français");
+  }
+  assert.equal(positions[1], positions[0]);
+});
+
 // Use the browser's real extension lifecycle. A page refresh alone cannot
 // reproduce a content script running after its extension has gone away.
 async function changeExtension({ context, popup }, action) {

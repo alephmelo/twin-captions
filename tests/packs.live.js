@@ -105,7 +105,9 @@ test("German · close the popup mid-download, restart the translator offline and
   await top.getByText("Schloss", { exact: true }).click();
   await card.locator("strong").filter({ hasText: /castle/i }).waitFor();
   await click(control, "Offline");
+  await control.getByRole("status").filter({ hasText: "37.3 MB" }).waitFor();
   await click(control, "Remove German");
+  await control.getByRole("status").filter({ hasText: "MB" }).waitFor({ state: "hidden" });
   await menu.getByRole("link", { name: "Translate", exact: true }).waitFor();
   assert.equal(await card.count(), 0);
   assert.equal(await caption(menu, 1).innerText(), "The castle is old.");

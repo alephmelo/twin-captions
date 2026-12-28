@@ -168,28 +168,23 @@ h2 { font-size: 18px; font-weight: 520 }
 .cue-row.current { background: var(--raised) }
 .cue-row.current time { color: var(--ink) }
 .packs { display: flex; flex-direction: column; padding-bottom: 0 }
-.pack-heading, .pack-row { display: flex; align-items: center; justify-content: space-between; gap: 8px }
-.pack-heading span, .pack-info small { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted) }
-.pack-help { margin: 5px 0 13px; font-size: 14px; color: var(--muted) }
+.pack-total, .pack-info small { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted) }
+.pack-total { flex: none }
+.pack-total:empty { display: none }
 .pack-list {
-  margin: 6px calc(-1 * var(--pad)) 0; padding: 0 var(--pad) 8px; height: 272px; min-height: 74px;
+  margin: 4px calc(-1 * var(--pad)) 0; padding: 0 var(--pad) 8px; height: 330px; min-height: 54px;
   overflow: auto; overscroll-behavior: contain; scroll-padding-top: 32px;
 }
 .pack-list .group-label { padding-inline: 0; margin-top: 4px }
 .pack-list .group-label:first-child { margin-top: 0 }
-.pack-row { padding-block: 9px; min-height: 58px }
-.pack-row + .pack-row { border-top: 1px solid var(--rule) }
-.pack-info { display: grid; flex: 1; min-width: 0; gap: 1px; overflow-wrap: anywhere }
+.pack-row { display: flex; align-items: center; gap: 8px; min-height: 53px; padding-block: 5px; margin-right: -7px }
+.pack-info { display: grid; position: relative; flex: 1; min-width: 0; gap: 1px; overflow-wrap: anywhere }
 .pack-info span { font-weight: 520 }
-.pack-info progress { margin-top: 4px; appearance: none; width: 100%; height: 3px }
+.pack-info progress { position: absolute; top: 100%; appearance: none; width: 100%; height: 2px }
 .pack-info progress::-webkit-progress-bar { background: var(--raised); border-radius: 2px }
 .pack-info progress::-webkit-progress-value { background: var(--strong); border-radius: 2px }
-.pack-action {
-  padding: 7px 10px; font-weight: 500; font-size: 13px; gap: 5px; border-radius: 7px;
-  border: 1px solid var(--border); color: var(--text); background: var(--surface);
-}
-.installed .pack-action { border-color: transparent; background: none; color: var(--muted) }
-.pack-action:hover:not(:disabled) { background: var(--raised); color: var(--ink); border-color: #505050 }
+.pack-action { color: var(--ink) }
+.installed .pack-action { color: var(--muted) }
 .start p { color: var(--muted); margin: 9px 0 }
 .sites { display: flex; gap: 9px; margin-left: -7px }
 .sites .text-link { text-decoration: underline; text-underline-offset: 3px }

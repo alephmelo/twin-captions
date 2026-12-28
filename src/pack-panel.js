@@ -1,5 +1,5 @@
 import { language, packCode } from "./common.js";
-import { btn, el, fold, icon, searchBox } from "./dom.js";
+import { btn, el, fold, searchBox } from "./dom.js";
 import { sendMessage } from "./runtime.js";
 
 const size = bytes => (bytes / 1e6).toFixed(1) + " MB";
@@ -28,13 +28,16 @@ function packRow({ title, code, label, bytes }) {
   const button = btn("", null, async event => {
     // Inside a player the page can also see these controls. A script cannot
     // initiate network requests or erase downloaded files by calling click().
-    if (!event.isTrusted) return;
+    if (!event.isTrusted || button.getAttribute("aria-disabled") === "true") return;
     const op = button.dataset.op;
-    button.disabled = true;
+    // Keep keyboard focus here as Download becomes Cancel or Retry.
+    button.setAttribute("aria-disabled", "true");
     const ok = await sendMessage({ type: "offline", op, code });
-    button.disabled = false;
-    if (!ok && op === button.dataset.op) note.textContent = "Couldn’t " + op + ". Try again.";
-  }, "pack-action");
+    button.removeAttribute("aria-disabled");
+    if (!ok && op === button.dataset.op) note.textContent = "Couldn’t " + op + ".";
+  }, "flat pack-action");
+  button.title = title + " to English, " + size(bytes);
+  button.setAttribute("aria-description", button.title);
   row.append(info, button);
   function update({ status, message, progress: percent } = {}) {
     const ready = status === "ready";
@@ -42,14 +45,14 @@ function packRow({ title, code, label, bytes }) {
     const action = ready ? "Remove" : busy ? "Cancel" : message ? "Retry" : "Download";
     if (action !== button.textContent) {
       button.dataset.op = ready ? "remove" : busy ? "cancel" : "download";
-      button.replaceChildren(icon(ready ? "trash" : busy ? "close" : "download", 15), action);
+      button.textContent = action;
       button.setAttribute("aria-label", action + " " + title);
       row.classList.toggle("installed", ready);
     }
     progress.hidden = status !== "downloading";
-    note.textContent = status === "queued" ? "Queued · " + size(bytes)
-      : busy ? (percent === 100 ? "Verifying…" : "Downloading · " + percent + "%")
-      : ready ? "Installed · " + size(bytes) : message || label;
+    note.textContent = status === "queued" ? "Queued"
+      : busy ? (percent === 100 ? "Verifying…" : percent + "% of " + size(bytes))
+      : message || label;
     if (!progress.hidden) progress.value = percent;
   }
   return { row, update };
@@ -65,14 +68,9 @@ export class PackPanel {
 
   async load() {
     const { body } = this;
-    const heading = el("div", "pack-heading");
-    this.total = el("span");
-    this.total.setAttribute("role", "status");
-    heading.append(el("h2", "", "Offline translation"), this.total);
-    this.help = el("p", "pack-help");
     const list = el("div", "pack-list");
     list.append(el("p", "muted", "Loading languages…"));
-    body.replaceChildren(heading, this.help, list);
+    body.replaceChildren(list);
     const result = await sendMessage({ type: "offline", op: "list" });
     if (!body.isConnected) return;
     if (!result?.catalog) {
@@ -83,7 +81,6 @@ export class PackPanel {
     const entries = result.catalog.map(describe).sort((a, b) => a.title.localeCompare(b.title));
     for (const entry of entries) Object.assign(entry, packRow(entry));
     this.entries = entries;
-    this.update(this.state || result.state);
     const render = query => {
       const term = fold(query);
       const codeMatch = packCode(term);
@@ -95,15 +92,22 @@ export class PackPanel {
         groups[group].push(row);
       }
       list.replaceChildren();
+      const grouped = groups.filter(rows => rows.length).length > 1;
       for (const [i, rows] of groups.entries()) {
         if (!rows.length) continue;
-        const label = ["Current subtitles", "Your packs", "Available languages"][i];
-        list.append(el("div", "group-label", label), ...rows);
+        const label = ["Current subtitles", "Your packs", "Other languages"][i];
+        if (grouped) list.append(el("div", "group-label", label));
+        list.append(...rows);
       }
       if (!list.childElementCount) list.append(el("p", "muted", "No matching language pack."));
       list.scrollTop = 0;
     };
-    list.before(searchBox("Search language packs", render));
+    const search = searchBox("Search language packs", render);
+    this.total = el("span", "pack-total");
+    this.total.setAttribute("role", "status");
+    search.append(this.total);
+    list.before(search);
+    this.update(this.state || result.state);
     render("");
   }
 
@@ -119,9 +123,7 @@ export class PackPanel {
     }
     if (this.bytes !== bytes) {
       this.bytes = bytes;
-      this.total.textContent = bytes ? size(bytes) + " on disk" : "";
-      this.help.textContent = bytes ? "Click a word for its meaning or choose English offline for the other subtitle line."
-        : "Download a language to translate words and captions into English on this device.";
+      this.total.textContent = bytes ? size(bytes) + " used" : "";
     }
   }
 }

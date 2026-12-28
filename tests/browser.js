@@ -6,13 +6,15 @@ import { chromium } from "playwright";
 const brave = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser";
 export const extension = process.env.EXTENSION_PATH || fileURLToPath(new URL("../extension", import.meta.url));
 
-export async function launch() {
+export async function launch({ blockPackDownloads = false } = {}) {
   const executablePath = process.env.BROWSER_PATH || (existsSync(brave) ? brave : undefined);
   const context = await chromium.launchPersistentContext("", {
     ...(executablePath ? { executablePath } : { channel: "chromium" }),
     viewport: { width: 1440, height: 900 }, locale: "en-US",
     headless: !process.env.SHOW,
-    args: ["--mute-audio", "--disable-sync", "--disable-extensions-except=" + extension, "--load-extension=" + extension],
+    args: ["--mute-audio", "--disable-sync", "--disable-extensions-except=" + extension, "--load-extension=" + extension,
+      // Playwright's page-level offline emulation leaves offscreen extension documents online.
+      ...(blockPackDownloads ? ["--host-resolver-rules=MAP storage.googleapis.com ~NOTFOUND"] : [])],
   });
   const errors = [];
   context.on("weberror", error => errors.push(error.error().message.slice(0, 220)));
