@@ -19,7 +19,7 @@ async function send(cmd, value) {
   if (cmd === "transcript" || cmd === "englishRows" || cmd === "adjust") return result;
   // A poll started before the most recent slider input is already stale.
   if (cmd === "status" && before !== adjustment) return;
-  if (result?.prefs) panel.update(result, cmd !== "status" && cmd !== "size");
+  if (result?.prefs) panel.update(result, cmd === "choose");
   else if (panel.state || !panel.node.firstChild) panel.empty();
   return result;
 }

@@ -39,7 +39,8 @@ test("Offline · browse English packs from the idle popup and a player without d
   await search.fill("English");
   await popup.getByText("No matching language pack.").waitFor();
   await click(popup, "Languages");
-  await popup.getByText("Choose two languages").waitFor();
+  assert.equal(await popup.getByRole("link", { name: "YouTube" }).getAttribute("href"), "https://www.youtube.com/");
+  assert.equal(await popup.getByRole("link", { name: "Netflix" }).getAttribute("href"), "https://www.netflix.com/browse");
   const requests = await simulate(b, youtube);
   await open();
   await click(menu, "Offline");
@@ -777,6 +778,12 @@ test("Netflix · mixed TTML/VTT, two regional tracks, sync, transcript seeking a
   await menu.getByLabel("Playback speed").selectOption("0.75");
   assert.equal(await page.locator("video").evaluate(v => v.playbackRate), .75);
   assert.equal(await page.evaluate(() => window.sessionRate), .75);
+  assert.equal(await menu.getByRole("searchbox").inputValue(), "calma");
+  await click(menu, "Loop line");
+  await menu.getByRole("button", { name: "Loop line", pressed: true }).waitFor();
+  assert.equal(await menu.getByRole("searchbox").inputValue(), "calma");
+  assert.equal(await searchHit.count(), 1);
+  await click(menu, "Loop line");
   await page.evaluate(() => window.nextEpisode());
   await caption(menu, 0, "Episode 2 · " + texts["pt-PT"][0]);
   await caption(menu, 1, "Episode 2 · " + texts["pt-BR"][0]);
@@ -986,6 +993,31 @@ test("Small player · Japanese Shift-JIS ASS import, word boundary and the panel
   await click(menu, "Close panel");
   assert.equal(await caption.evaluate(n => getComputedStyle(n).fontSize), previewSize);
   assert.equal(requests.length, 2);
+});
+
+test("Small player · choose a track by keyboard and open Saved words with a narrow header", async t => {
+  const { page, context, menu } = await use(t, youtube);
+  await page.locator("#movie_player").evaluate(player => { player.style.cssText = "width:300px;height:250px"; });
+  await click(menu, "Settings");
+  await menu.getByLabel("Interface font").selectOption("system");
+  await click(menu, "Languages");
+  await click(menu, "Choose bottom line");
+  const search = menu.getByRole("searchbox");
+  await search.fill("pt-BR");
+  await search.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  const selected = menu.getByRole("button", { name: "Choose bottom line" });
+  await selected.filter({ hasText: "Brazilian Portuguese" }).waitFor();
+  await menu.locator(".loader").waitFor({ state: "hidden" });
+  assert.ok(await selected.evaluate(b => b.matches(":focus")));
+  const panel = menu.locator(".panel");
+  assert.ok(await panel.evaluate(n => n.scrollWidth === n.clientWidth));
+  await page.keyboard.press("Escape");
+  await caption(menu, 1, texts["pt-BR"][0]);
+  await page.keyboard.press("Alt+c");
+  const opened = context.waitForEvent("page");
+  await click(menu, "Saved words");
+  await (await opened).getByRole("heading", { name: "Saved words" }).waitFor();
 });
 
 test("YouTube · an empty caption response falls back to the matching transcript choices and caches swaps", async t => {
@@ -1200,7 +1232,9 @@ test("Netflix · the expanded preview uses its own media session and leaves the 
   await choose(menu, "top", "Japanese");
   await word(menu, 0, "猫");
   await caption(menu, 1, texts.en[0]);
-  assert.equal(await menu.locator(".line-note").first().innerText(), "Subtitles");
+  const top = menu.getByRole("button", { name: "Choose top line" });
+  assert.equal(await top.innerText(), "Japanese");
+  assert.equal(await top.getAttribute("aria-description"), "Japanese, Subtitles");
   assert.equal(requests.some(r => r.pathname.endsWith("/image")), false);
   assert.equal(await page.evaluate(() => window.netflix.player.MediaSession.lastPlayingPlayer.getTimedTextTrack().isNoneTrack), true);
   await click(menu, "Next line");
@@ -1214,7 +1248,9 @@ test("Netflix · the expanded preview uses its own media session and leaves the 
     JSON.parse(JSON.stringify({ result: { movieId: 303, textTracks: [{ id: "pt", language: "pt-BR", downloadables }] } }));
     document.querySelector("main video").dispatchEvent(new Event("loadedmetadata"));
   });
-  await menu.getByText("4 subtitle tracks").waitFor();
+  await click(menu, "Choose bottom line");
+  await menu.getByRole("button", { name: "Brazilian Portuguese" }).waitFor();
+  await click(menu, "Back");
   assert.equal(await menu.getByRole("button", { name: "Loop line" }).getAttribute("aria-pressed"), "true");
   await click(menu, "Close panel");
   await menu.locator(".caption").first().locator(".word").first().click();
@@ -1535,18 +1571,20 @@ test("Caption size · keyboard adjustments, limits, reset and text entry", async
   assert.equal(await percent.innerText(), "105%", "Only the shortcut outside the search field should resize.");
   await percent.click();
   await click(menu, "Close panel");
+  const quickSize = menu.locator(".player-tools").getByRole("button", { name: "Reset caption size" });
   await press("Alt+=");
   await press("Alt+Shift+Equal");
-  await menu.getByText("Caption size 110%").waitFor();
+  await quickSize.filter({ hasText: "110%" }).waitFor();
+  assert.equal(await menu.getByRole("status").count(), 0, "Use the size control in place of a toast over the video.");
   await press("Alt+-");
-  await menu.getByText("Caption size 105%").waitFor();
+  await quickSize.filter({ hasText: "105%" }).waitFor();
   await press("Alt+0");
-  await menu.getByText("Caption size 100%").waitFor();
+  await quickSize.filter({ hasText: "100%" }).waitFor();
   await page.keyboard.down("Alt");
   for (let i = 0; i < 13; i++) await page.keyboard.down("Equal");
   await page.keyboard.up("Equal");
   await page.keyboard.up("Alt");
-  await menu.getByText("Caption size 165%").waitFor();
+  await quickSize.filter({ hasText: "165%" }).waitFor();
   await page.reload();
   await caption(menu, 1, texts.en[0]);
   await open();
@@ -1622,7 +1660,7 @@ test("Interface font · menus, lookup, review and the idle popup follow one choi
   await page.evaluate(() => { history.pushState(null, "", "/browse"); });
   await menu.waitFor({ state: "detached" });
   await popup.reload();
-  await popup.getByText("Choose two languages").waitFor();
+  await popup.getByRole("link", { name: "Netflix" }).waitFor();
   assert.ok(await showsFont(popup.getByRole("link", { name: "Netflix" }), serif));
 });
 

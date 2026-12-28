@@ -10,13 +10,12 @@
 .launcher { padding: 2px }
 .launcher .brand-mark { width: 28px; height: 28px }
 .launcher:hover { border-color: #ddd }
-.launcher.on::after { content: ""; width: 7px; height: 7px; background: #fff; position: absolute; right: -3px; bottom: -3px; border: 2px solid #141414; border-radius: 50% }
 .player-tools .caption-size { position: absolute; right: calc(100% + 6px); visibility: hidden }
 .player-tools .caption-size::after { content: ""; position: absolute; left: 100%; width: 8px; height: 100% }
-.player-tools:is(:hover, :has(:focus-visible)) .launcher.on + .caption-size { visibility: visible }
+.player-tools:is(:hover, :has(:focus-visible), .sizing) .launcher.on + .caption-size { visibility: visible }
 .player-panel {
   position: absolute; right: 12px; top: 12px; max-width: calc(100% - 24px); max-height: calc(100% - 24px);
-  border-radius: 14px; box-shadow: 0 8px 36px #0007; border: 1px solid #ffffff24; z-index: 6;
+  border-radius: 9px; box-shadow: 0 4px 18px #0006; border: 1px solid #ffffff24; z-index: 6;
 }
 .subtitles {
   --tone: #dedede;
@@ -97,7 +96,6 @@
   border: 1px solid #ffffff36; line-height: 1.4; font-size: clamp(13px, .48em, 18px); font-weight: 480; padding: 6px 12px;
 }
 .reveal:hover { border-color: var(--tone) }
-.reveal kbd { color: #bbb; font-size: 11px }
 .app { container-type: size; --menu-width: 364px }
 .player-panel { width: var(--menu-width) }
 @container (max-width: 380px) {
@@ -105,19 +103,17 @@
   .look-actions .text-link { font-size: 12px }
 }
 @container (max-height: 531px) {
-  .player-panel { --pad: 12px; --menu-width: 320px; top: 7px; right: 7px; max-height: calc(100% - 14px); border-radius: 13px }
-  .player-panel .brand { padding-block: 7px 3px }
-  .player-panel .brand-mark { width: 26px; height: 26px }
+  .player-panel { --pad: 12px; --menu-width: 320px; top: 7px; right: 7px; max-height: calc(100% - 14px) }
+  .player-panel .brand { padding-block: 5px 1px }
   .player-panel h1 { font-size: 17px }
   .tab { height: 31px }
-  .player-panel .panel-body { padding-block: 9px 5px }
-  .line-choice { padding-block: 6px; min-height: 60px }
+  .player-panel .panel-body { padding-block: 5px }
+  .line-choice { padding-block: 3px; min-height: 45px }
   .line-label { gap: 0 }
   .line-label strong { font-size: 16px }
-  .line-meta { font-size: 12px }
-  .panel-footer { padding-block: 3px }
+  .line-note { font-size: 12px }
   .status, .pref-row, .settings .pref-row { min-height: 36px }
-  .pref-row, .tab { font-size: 14px }
+  .pref-row, .tab, .timing-toggle { font-size: 14px }
   .status { padding-block: 0 }
   .playback { padding-block: 3px; min-height: 37px }
   .player-panel .study { gap: 6px }
@@ -133,18 +129,9 @@
   .player-panel { --pad: 10px; max-width: calc(100% - 14px) }
   .tabs { justify-content: space-between; gap: 4px }
   .slider input { width: 88px }
-  .shortcut { display: none }
-}
-@container (max-height: 375px) {
-  .player-panel .line-choice { padding-block: 4px; min-height: 51px }
 }
 @container (max-height: 340px) {
   .player-panel .panel-body { padding-bottom: 12px }
-}
-.compact-library { display: none }
-@container (max-height: 414px) {
-  .player-panel .panel-footer { display: none }
-  .player-panel .compact-library { display: inline-flex }
 }
 
 /* Leave the native close button exposed on Netflix’s expanded trailers. */

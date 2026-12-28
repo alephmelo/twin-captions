@@ -63,15 +63,15 @@ export class Overlay {
     this.ui = el("div", "app");
     this.launcher = btn("Twin Captions (Alt+C)", null, () => this.openPanel(), "launcher");
     this.launcher.replaceChildren(mark());
+    this.launcher.title = "Twin Captions (Alt+C)";
     const send = (cmd, value) => app.command(cmd, value);
     this.tools = el("div", "player-tools");
     this.size = captionSize(send);
     this.tools.append(this.launcher, this.size.node);
     this.lines = el("div", "subtitles");
     this.rows = [el("div", "caption"), el("div", "caption")];
-    this.hint = btn("Reveal bottom line", "down", () => this.reveal(), "reveal", true);
+    this.hint = btn("Reveal bottom line", null, () => this.reveal(), "reveal");
     this.hint.title = "Reveal until the next line (Alt+R)";
-    this.hint.append(el("kbd", "", "Alt + R"));
     this.hint.hidden = true;
     this.lines.append(...this.rows, this.hint);
     this.panelEl = el("div", "player-panel");
@@ -175,10 +175,11 @@ export class Overlay {
     });
   }
 
-  showButton() {
+  showButton(showSize = false) {
     this.tools.classList.add("show");
+    if (showSize) this.tools.classList.add("sizing");
     clearTimeout(this.hideTimer);
-    this.hideTimer = setTimeout(() => this.tools.classList.remove("show"), 2300);
+    this.hideTimer = setTimeout(() => this.tools.classList.remove("show", "sizing"), showSize ? 1100 : 2300);
   }
 
   openPanel() {

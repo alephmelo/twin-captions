@@ -26,7 +26,6 @@ const paths = {
   previous: "M6 5v14m12 0L9 12l9-7Z",
   next: "M18 5v14M6 19l9-7-9-7Z",
   replay: "M4 10a8 8 0 1 1 1 7M4 4v6h6",
-  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l3 2",
   speaker: "M3 9h4l5-4v14l-5-4H3ZM16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12",
   download: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
   trash: "M3 6h18M9 6V3h6v3m-9 0 1 15h10l1-15m-8 4v7m4-7v7",
@@ -77,16 +76,15 @@ export function link(label, url, cls = "text-link") {
   return node;
 }
 
-export function control(label, checked, onChange, small = false) {
+export function control(label, checked, onChange) {
   const toggle = btn(label, null, () => {
     const next = toggle.getAttribute("aria-checked") !== "true";
     toggle.setAttribute("aria-checked", String(next));
     onChange(next);
-  }, "switch" + (small ? " small" : ""));
+  }, "switch");
   toggle.textContent = "";
   toggle.setAttribute("role", "switch");
   toggle.setAttribute("aria-checked", String(checked));
-  toggle.title = label;
   return toggle;
 }
 

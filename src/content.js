@@ -339,7 +339,7 @@ class Session {
     if (next.on !== previous.on || changed) this.load();
     else {
       this.lastTime = -1;
-      this.notify();
+      this.notify(fields.includes("matchTiming"));
       this.tick();
     }
   }
@@ -492,7 +492,7 @@ class Session {
         if (youtube || !await player("speed", this.key, { value })) {
           if (!this.done) this.video.playbackRate = value;
         }
-        this.notify();
+        this.notify(false);
         break;
       case "previous": await this.jump(this.index - 1); break;
       case "replay": await this.jump(this.index); break;
@@ -501,7 +501,7 @@ class Session {
       case "loop":
         this.loop = this.loop >= 0 || !this.anchor() ? -1 : Math.max(0, this.index);
         if (this.loop >= 0) await this.jump(this.loop);
-        this.notify();
+        this.notify(false);
         break;
       case "transcript": return this.transcript();
       case "englishRows": return this.englishRows(value);
@@ -678,7 +678,7 @@ async function initialize() {
     const action = { ArrowLeft: "previous", ArrowDown: "replay", ArrowRight: "next" }[event.code];
     if (step != null && session.prefs.on && !session.inAd() && (!event.shiftKey || event.code === "Equal")) {
       session.command("size", step);
-      session.overlay.message("Caption size " + session.prefs.size + "%", 1100);
+      session.overlay.showButton(true);
     } else if (event.shiftKey || event.repeat) return;
     else if (event.code === "KeyC") session.overlay.openPanel();
     else if (event.code === "KeyR" && !session.overlay.hint.hidden) session.overlay.reveal();
